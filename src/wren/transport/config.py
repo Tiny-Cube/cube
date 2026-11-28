@@ -50,9 +50,9 @@ def normalize(settings,base):
     return n
 
 
-def preflight(settings,tasks):
+def preflight(settings,tasks,*,extraction='get_dimers_monomers'):
     if 'input' in settings:return
-    for source,module in (('manifest','get_dimers_monomers'),('couplings','two-mol'),('reorganization','reorganization-energy')):
+    for source,module in (('manifest',extraction),('couplings','two-mol'),('reorganization','reorganization-energy')):
         if source not in settings and module not in tasks:
             raise ValueError(f'$kmc needs {source}=existing_file or an enabled ${module} stage; no MD/QC tasks were started')
     if 'site-energy-model' not in settings:

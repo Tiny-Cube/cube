@@ -1,0 +1,16 @@
+$get_dimers_monomers_fragments
+do = 1
+lammps-data = mixture.data
+lammps-dump = mixture.dump
+lammps-units = metal
+element-map = elements.txt
+fragment-file = core.txt
+frame = 0
+frame_step = 1
+dimers_cutoff = 1.75
+fragments_cutoff = 1.6
+monomers-qmmm-cutoff = 0.95
+dimers-qmmm-cutoff = 2.4
+format = hdf5
+output = ../../build/fragments/mol
+$end

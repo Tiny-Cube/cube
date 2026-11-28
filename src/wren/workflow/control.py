@@ -8,7 +8,7 @@ import re
 from wren.quantum.config import SCFConfig
 
 from .reorganization_methods import ANALYSIS_METHODS
-from .calculations import (CALCULATIONS, EXTRACTION, KMC, DOS, SURFACE_DYNAMICS, QUANTUM_SECTIONS, route_sections, section_names)
+from .calculations import (CALCULATIONS, EXTRACTION, EXTRACTION_ALIASES, FRAGMENT_EXTRACTION, KMC, DOS, SURFACE_DYNAMICS, QUANTUM_SECTIONS, route_sections, section_names)
 from wren.transport.config import FIELDS as KMC_FIELDS
 from wren.dos.control import FIELDS as DOS_FIELDS
 
@@ -19,7 +19,7 @@ ALLOWED = {
     KMC: KMC_FIELDS,
     SURFACE_DYNAMICS: {'do', 'input', 'output'},
     EXTRACTION: {'do', 'tpr', 'gro', 'xtc', 'frame', 'frame_step', 'dimers_cutoff', 'fragment-file',
-                 'monomers-qmmm-cutoff', 'output', 'format', 'lammps-data', 'lammps-dump',
+                 'monomers-qmmm-cutoff', 'fragments_cutoff', 'dimers-qmmm-cutoff', 'output', 'format', 'lammps-data', 'lammps-dump',
                  'lammps-units', 'lammps-timestep', 'element-map'},
     'one-mol': COMMON | {'molecules', 'xyz'},
     'two-mol': COMMON | {'dimers', 'transfer-integrals-method', 'carriers', 'assume-equivalent'},
@@ -149,28 +149,35 @@ class WorkflowInput:
     inactive_sections: dict = field(default_factory=dict)
     module_switches: dict = field(default_factory=dict)
 
+    @property
+    def extraction_name(self):
+        if FRAGMENT_EXTRACTION in self.sections or FRAGMENT_EXTRACTION in self.inactive_sections:
+            return FRAGMENT_EXTRACTION
+        return EXTRACTION
+
     def plan(self, only=None):
+        extraction = self.extraction_name
         entries = {name: self.sections[name] for name in CALCULATIONS if name in self.sections}
         available = self.sections.keys() | self.inactive_sections.keys()
         route = route_sections(available, entries, only, module_switches=self.module_switches)
         # An input-less quantum module needs the selected entry's shared extraction.
-        if EXTRACTION in self.sections and any(
+        if extraction in self.sections and any(
                 task in QUANTUM_SECTIONS and needs_extraction(self.sections[task]) for task in route['tasks']):
-            if EXTRACTION not in route['tasks']:
+            if extraction not in route['tasks']:
                 owners = [name for name in route['enabled_calculations']
                           if EXTRACTION in CALCULATIONS[name].modules
-                          and entries[name].get(EXTRACTION, 1) == 1]
+                          and entries[name].get(extraction, 1) == 1]
                 if any('standalone' in route['module_owners'].get(task, []) for task in route['tasks']
                        if task in QUANTUM_SECTIONS and needs_extraction(self.sections[task])):
                     owners.append('standalone')
-                if self.module_switches.get(EXTRACTION) == 0:
-                    raise ValueError(f'${EXTRACTION} do=0 but a selected module needs extracted data; '
+                if self.module_switches.get(extraction) == 0:
+                    raise ValueError(f'${extraction} do=0 but a selected module needs extracted data; '
                                      'enable extraction or provide input/xyz')
                 if entries and not owners:
                     raise ValueError('selected calculation needs an explicit data source or an owned extraction module')
-                route['tasks'].insert(0, EXTRACTION)
-                route['skipped_modules'].pop(EXTRACTION, None)
-                route['module_owners'][EXTRACTION] = owners or ['legacy']
+                route['tasks'].insert(0, extraction)
+                route['skipped_modules'].pop(extraction, None)
+                route['module_owners'][extraction] = owners or ['legacy']
         return {'schema': 'cube-workflow-1', 'control': str(self.path), 'control_sha256': self.sha256,
                 **route, 'sections': self.sections,
                 'inactive_sections': self.inactive_sections,
@@ -186,7 +193,7 @@ class WorkflowInput:
                     raise ValueError(f'${name} requests {module}=1 but ${module} do=0; resolve the conflicting switches')
                 if module not in self.sections:
                     raise ValueError(f'${name} requests {module}=1 but ${module} settings are missing; no MD/QC tasks were started')
-            missing = set(CALCULATIONS[name].required_modules)-set(plan['tasks'])
+            missing = set(plan['entry_points'][name]['missing_required_modules'])
             if missing:
                 raise ValueError(f'${name} requires {", ".join("$"+m for m in sorted(missing))}; '
                                  'no MD/QC tasks were started')
@@ -199,7 +206,7 @@ class WorkflowInput:
         if KMC in plan['tasks']:
             from wren.transport.config import preflight
             kmc = self.sections[KMC]
-            preflight(kmc, plan['tasks'])
+            preflight(kmc, plan['tasks'], extraction=self.extraction_name)
             if not ('input' in kmc or 'reorganization' in kmc) and 'reorganization-energy' in plan['tasks']:
                 reorg = self.sections['reorganization-energy']
                 if 'carriers' not in reorg:
@@ -212,6 +219,7 @@ def load_input(filename='input'):
     path = Path(filename).expanduser().resolve()
     raw = path.read_bytes()
     sections, active = {}, None
+    fragment_mode = False
     for line_number, original in enumerate(raw.decode('utf-8-sig').splitlines(), 1):
         try:
             line = _uncomment(original)
@@ -219,7 +227,9 @@ def load_input(filename='input'):
                 continue
             if line.startswith('$'):
                 name = line[1:].strip().lower()
-                if name == 'get_dimer':  # Historical controls remain readable.
+                if name == FRAGMENT_EXTRACTION:
+                    fragment_mode = True
+                if name in EXTRACTION_ALIASES:
                     name = EXTRACTION
                 if name == 'end':
                     if active is None:
@@ -234,6 +244,8 @@ def load_input(filename='input'):
                 raise ValueError('expected key = value inside a section')
             key, value = (s.strip() for s in line.split('=', 1))
             key = key.lower()
+            if active in CALCULATIONS and key in EXTRACTION_ALIASES:
+                key = EXTRACTION
             if active == EXTRACTION and key == 'cutoff':
                 key = 'dimers_cutoff'
             allowed = {'do', *CALCULATIONS[active].modules} if active in CALCULATIONS else ALLOWED[active]
@@ -312,8 +324,13 @@ def load_input(filename='input'):
         n['frame_step'] = _integer(s.get('frame_step') or '1', 'frame_step')
         n['dimers_cutoff'] = _positive(s.get('dimers_cutoff', '6'), 'dimers_cutoff')
         n['monomers-qmmm-cutoff'] = _positive(s.get('monomers-qmmm-cutoff') or '12', 'monomers-qmmm-cutoff')
+        if fragment_mode or 'fragments_cutoff' in s or 'dimers-qmmm-cutoff' in s:
+            n['fragments_cutoff'] = _positive(s.get('fragments_cutoff', str(n['dimers_cutoff'])), 'fragments_cutoff')
+            n['dimers-qmmm-cutoff'] = _positive(s.get('dimers-qmmm-cutoff', str(n['monomers-qmmm-cutoff'])), 'dimers-qmmm-cutoff')
         n['output'] = str(resolve_path(s.get('output', 'mol'), path.parent, 'output'))
         n['format'] = [v.lower() for v in _csv(s.get('format', 'hdf5'))]
+        if 'fragments_cutoff' in n and n['format'] != ['hdf5']:
+            raise ValueError('fragment extraction requires format = hdf5')
         if n['format'] not in (['hdf5'], ['xyz']):
             raise ValueError('extraction format must be hdf5 or xyz')
         if any(Path(n['output']) == Path(n[k]) for k in (*source_files, 'fragment-file')):
@@ -458,6 +475,10 @@ def load_input(filename='input'):
                 raise ValueError(f'DIPRO requires matching one-mol/two-mol {key}')
     # Routing flags are reported separately and must not change scientific
     # fingerprints/checkpoints when switching between main and standalone use.
+    if fragment_mode:
+        for mapping in (normalized, inactive, switches, *(normalized[name] for name in CALCULATIONS if name in normalized)):
+            if EXTRACTION in mapping:
+                mapping[FRAGMENT_EXTRACTION] = mapping.pop(EXTRACTION)
     return WorkflowInput(path, hashlib.sha256(raw).hexdigest(), normalized, inactive, switches)
 
 

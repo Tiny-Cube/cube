@@ -8,7 +8,7 @@ import re
 from wren.quantum.cli import _write_result
 from wren.quantum.geometry import normalize_atoms, read_xyz
 from .frame_geometry import ArchiveFrame, is_archive, load_frame, pair_geometry
-from .control import EXTRACTION, scf_config, needs_extraction
+from .control import scf_config, needs_extraction
 from .calculations import CALCULATIONS, KMC, DOS, SURFACE_DYNAMICS, QUANTUM_SECTIONS
 
 
@@ -96,6 +96,7 @@ def _dataset_sources(settings, extracted):
 def run_workflow(control, *, only=None, resume=False):
     plan = control.execution_plan(only)
     tasks = plan['tasks']
+    extraction = control.extraction_name
     sections = control.sections
     extracted = None
     report = {'schema': 'cube-workflow-1', 'status': 'running', 'control': str(control.path),
@@ -120,31 +121,31 @@ def run_workflow(control, *, only=None, resume=False):
         return monomer_cache[key]
 
     try:
-        if EXTRACTION in sections and (EXTRACTION in tasks or any(needs_extraction(sections[t]) for t in tasks if t in QUANTUM_SECTIONS)):
+        if extraction in sections and (extraction in tasks or any(needs_extraction(sections[t]) for t in tasks if t in QUANTUM_SECTIONS)):
             from .dimers import extract_dimers_monomers
             print('wren: extracting complete molecules/dimers', flush=True)
-            extracted = extract_dimers_monomers(sections[EXTRACTION], resume=resume)
+            extracted = extract_dimers_monomers(sections[extraction], resume=resume)
             summary_path = extracted.parent/'workflow.json'
             if is_archive(extracted):
-                from .hdf_archive import frame_summary
+                from .hdf_archive import archive_schema, frame_summary
                 frames = frame_summary(extracted)
-                manifest = {'schema':'wren-geometry/1','frames':frames,'frame_count':len(frames)}
+                manifest = {'schema':archive_schema(extracted),'frames':frames,'frame_count':len(frames)}
             else:
                 manifest = json.loads(extracted.read_text())
-            if manifest['schema'] in ('cube-frames-1','wren-geometry/1'):
-                report['tasks'][EXTRACTION] = {'status': 'completed', 'manifest': str(extracted),
+            if is_archive(extracted) or manifest['schema'] == 'cube-frames-1':
+                report['tasks'][extraction] = {'status': 'completed', 'manifest': str(extracted),
                     'frame_count': manifest['frame_count'], 'frames': manifest['frames']}
             else:
-                report['tasks'][EXTRACTION] = {'status': 'completed', 'manifest': str(extracted),
+                report['tasks'][extraction] = {'status': 'completed', 'manifest': str(extracted),
                     'frame': manifest['frame'], 'molecule_count': manifest['molecule_count'], 'dimer_count': manifest['dimer_count']}
             if is_archive(extracted):
-                task_report = report['tasks'][EXTRACTION]
+                task_report = report['tasks'][extraction]
                 task_report.update(archive=str(extracted), schema=manifest['schema'])
                 if len(frames) == 1:
                     task_report.update(frames[0])
             _write_result(summary_path, report)
         for task in tasks:
-            if task == EXTRACTION:
+            if task == extraction:
                 continue
             original_settings = sections[task]
             if task == 'reorganization-energy' and original_settings.get('energy-source') == 'external':

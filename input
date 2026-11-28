@@ -1,6 +1,6 @@
 $charge-carrier
 do = 1                         # 1 开启载流子计算入口，0 关闭
-get_dimers_monomers = 1
+get_dimers_monomers_fragments = 1
 one-mol = 1
 two-mol = 1
 reorganization-energy = 1
@@ -24,7 +24,7 @@ $end
 # 模型表面跳跃示例见 examples/surface-hopping/input；实际材料的量化驱动接口尚未接通。
 
 # ---------- 1. 从 GROMACS 轨迹提取完整分子和 dimer ----------
-$get_dimers_monomers
+$get_dimers_monomers_fragments
 # do = 1                       # 仅独立运行时启用；省略则由主模块调度
 tpr = ../anneal_a.tpr
 gro = ../anneal_a_fix.gro
@@ -32,8 +32,10 @@ xtc = ../anneal_a.xtc
 frame = -1                      # 从 0 开始的起始帧；-1 表示只取最后一帧
 frame_step = 20                 # 非 -1 时从起始帧每隔 20 帧提取到轨迹末尾
 dimers_cutoff = 6               # Å；两个分子的 core 原子最短距离严格小于此值
+fragments_cutoff = 6           # Å；两个独立 fragment 间的最短原子距离
 fragment-file = ../core.txt
 monomers-qmmm-cutoff = 6        # Å；完整 QM 分子与完整 MM 分子的最短距离
+dimers-qmmm-cutoff = 6          # Å；完整 dimer 与 MM 分子的最短原子距离
 output = mol
 format = hdf5
 $end

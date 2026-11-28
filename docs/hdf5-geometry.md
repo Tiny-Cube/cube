@@ -1,5 +1,7 @@
 # Wren 的 HDF5 提取格式
 
+使用 `$get_dimers_monomers_fragments` 或按类型定义的 core 文件时，提取器写入 `wren-geometry/2`。新增字段、片段配对和独立 MM 阈值见 [多类型与片段格式](plans/2026-11-28-typed-fragments-design.md)。下文说明原有 `wren-geometry/1` 格式。
+
 `$get_dimers_monomers` 默认使用 `format = hdf5`。给定 `output = mol`，所有选中帧写入 `mol/geometry.wren.h5`。也可以把 `output` 设为完整的 `.h5` 或 `.hdf5` 文件名。原始帧号以 0 为起点，`frame = -1` 仅保存最后一帧。即使某帧的 dimer 或 MM 环境为空，该帧仍有对应的索引范围。
 
 根属性 `schema` 为 `wren-geometry/1`。位置和距离的单位是 Å，时间是 ps。一个归档使用同一套分子拓扑。每帧只保存一份完整分子坐标，已经按键还原跨周期边界的分子。

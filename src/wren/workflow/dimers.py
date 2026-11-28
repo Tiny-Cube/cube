@@ -276,6 +276,9 @@ def extract_dimers_monomers(settings, *, one_settings=None, two_settings=None, r
         from .hdf_archive import write_archive
         with _trajectory(settings) as trajectory:
             return write_archive(settings, provenance, trajectory, resume)
+    from .fragments import read_types
+    if 'fragments_cutoff' in settings or 'dimers-qmmm-cutoff' in settings or read_types(settings['fragment-file']) is not None:
+        raise ValueError('fragment extraction requires format = hdf5')
     with molecular_trajectory(settings) as (count, read_frame, labels, atom_ids):
         frames = selected_frames(settings['frame'], settings.get('frame_step', 1), count)
         index_path = Path(settings['output'])/'frames.json'
@@ -308,3 +311,10 @@ def extract_dimers_monomers(settings, *, one_settings=None, two_settings=None, r
 
 # Compatibility for callers of the original extraction helper.
 extract_dimers = extract_dimers_monomers
+
+
+def extract_dimers_monomers_fragments(settings, *, resume=False):
+    """Write the typed HDF5 archive, including when a flat core defines fragment_1."""
+    settings = dict(settings)
+    settings.setdefault('fragments_cutoff',settings.get('dimers_cutoff',6.))
+    return extract_dimers_monomers(settings,resume=resume)
