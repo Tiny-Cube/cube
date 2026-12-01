@@ -8,7 +8,7 @@ import sys
 import tempfile
 import unittest
 
-from wren.workflow.external_reorganization import read_external_four_points
+from cube.workflow.external_reorganization import read_external_four_points
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -101,7 +101,7 @@ class ExternalFourPointTests(unittest.TestCase):
             read_external_four_points(self.source)
 
     def test_no_optional_science_packages_required(self):
-        script = ('import sys; from wren.workflow.external_reorganization import read_external_four_points; '
+        script = ('import sys; from cube.workflow.external_reorganization import read_external_four_points; '
                   'read_external_four_points(sys.argv[1]); '
                   'assert not set(sys.modules).intersection(("numpy", "pyscf", "MDAnalysis", "cupy"))')
         subprocess.run([sys.executable, '-c', script, str(EXAMPLE)], check=True)

@@ -2,7 +2,7 @@
 
 可直接复制的逐项中文模板位于仓库根目录。本文补充各模块的用法和运行示例。[完整 input 模板](../input)
 
-通用态对、S₀/S₁、外部四点能量、振动模和两系综输入见[Wren 重组能手册](site/reorganization.md)。下文的载流子字段描述 `carriers` 简写。
+通用态对、S₀/S₁、外部四点能量、振动模和两系综输入见[Cube 重组能手册](site/reorganization.md)。下文的载流子字段描述 `carriers` 简写。
 
 
 `cube` 是统一调度入口，默认读取当前目录的 `input`。仓库根目录同时提供可执行文件 `cube` 和填写了本次实际数据路径的 `input`；安装后也提供同名命令。用户数据在仓库上一级，示例路径为 `../anneal_a.tpr` 等。其他机器上按实际路径修改，不要求重命名数据。
@@ -144,7 +144,7 @@ $end
 - `dimers_cutoff` 单位为 **Å**，判据与提供的参考脚本一致：两组所选 core 原子的最短距离 **严格小于 dimers_cutoff**。这不是无限平面间距或质心距离；清单还记录所选 core 的质量中心距离。
 - 用 TPR 键拓扑还原完整分子，以整体分子晶胞平移搜索接触，包括跨周期边界接触和多个有效镜像；支持非退化三斜盒。只枚举不同分子 ID 的组合，不包含同一分子的自镜像。
 - 输出完整分子及侧链，不把 core 选择当成截断 QM 区域。当前要求电中性分子，量化任务采用闭壳层中性参考。
-- 默认 `format = hdf5`。设置 `output = mol` 时生成 `mol/geometry.wren.h5`。单帧与多帧使用同一结构，每帧均保存单体、dimer 和两类 MM 环境。量化子模块可直接使用 `input = mol/geometry.wren.h5`。详见 [HDF5 数据集及索引示例](hdf5-geometry.md)。
+- 默认 `format = hdf5`。设置 `output = mol` 时生成 `mol/geometry.cube.h5`。单帧与多帧使用同一结构，每帧均保存单体、dimer 和两类 MM 环境。量化子模块可直接使用 `input = mol/geometry.cube.h5`。详见 [HDF5 数据集及索引示例](hdf5-geometry.md)。
 
 ### 兼容输出和 XYZ 导出
 
@@ -163,13 +163,13 @@ mol/frame2000/
 CSV 均只写数字编号，以连字符分隔。去掉表头后，第 n 行对应清单 `monomers` 或 `dimers` 的第 n 项。对单体，QM 位于原位；对 dimer，第一个 QM 位于原位，第二个按 `image` 平移。`cluster.mm_image_offsets`（单体）和 `mm_image_offsets`（dimer）给出 MM 列中需要平移的项，键是**从 0 开始的位置**，省略项取 `[0,0,0]`。镜像坐标等于归档 XYZ 坐标加 `[a,b,c] @ lattice_angstrom`。即使编号重复，此规则也能区分每一个镜像。
 
 ```bash
-uv run --locked wren-xyz frame2000.mol8 --root mol -o mol8.xyz
+uv run --locked cube-xyz frame2000.mol8 --root mol -o mol8.xyz
 uv run --locked xyz2gjf mol8.xyz mol8.gjf --method B3LYP --basis '6-31G(d,p)'
 # 也可从索引直接生成 GJF
 python scripts/xyz2gjf.py frame2000.mol8 mol8.gjf --root mol
 ```
 
-`wren-xyz` 直接定位归档成员，省略 `-o` 时输出到标准输出。`xyz2gjf` 生成全 QM 单点输入，默认电荷 0、多重度 1，可用 `--charge`、`--multiplicity` 指定；冻结 MM 点电荷及力场仍由 QM/MM 工作流构建。
+`cube-xyz` 直接定位归档成员，省略 `-o` 时输出到标准输出。`xyz2gjf` 生成全 QM 单点输入，默认电荷 0、多重度 1，可用 `--charge`、`--multiplicity` 指定；冻结 MM 点电荷及力场仍由 QM/MM 工作流构建。
 
 在兼容模式下选择多帧时，各帧目录并列，例如 `mol/frame0000/`、`mol/frame0020/`，顶层另写 `mol/frames.json` 帧清单（包含各帧清单 SHA256）。后续单体、dimer 和重组能阶段遍历所有选定帧，结果默认留在各自帧目录；显式 `output = results/one` 等输出则自动再加 `frame0000/` 等子目录，避免跨帧覆盖。独立运行量化也可用 `input = mol/frames.json`，或指定某帧的 `manifest.json` 只运行该帧。只选择一帧仍直接使用该帧的 `manifest.json`。
 

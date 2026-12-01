@@ -1,6 +1,6 @@
 # Site-specific gpu-sui runtime, sourced from the submitted run directory.
 runtime="$HOME/codex/e006-electron-restart-I5zFCIy9"
-export WREN_PYTHON="$runtime/python/bin/python3.11" WREN_BIND="$runtime/bind.py"
+export CUBE_PYTHON="$runtime/python/bin/python3.11" CUBE_BIND="$runtime/bind.py"
 export PYTHONPATH="$PWD/src:$PWD/plotting" PYTHONNOUSERSITE=1
 export CUDA_PATH=/usr/local/cuda-12.8
 export LD_LIBRARY_PATH="$CUDA_PATH/lib64:${LD_LIBRARY_PATH:-}"

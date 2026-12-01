@@ -5,8 +5,8 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from wren.dos.control import normalize
-from wren.dos.resources import gpu_tokens
+from cube.dos.control import normalize
+from cube.dos.resources import gpu_tokens
 
 HAS_DOS = all(importlib.util.find_spec(m) for m in ('numpy','scipy','h5py','matplotlib'))
 
@@ -37,7 +37,7 @@ class SiteEnergyTests(unittest.TestCase):
         import numpy as np
         from scipy.constants import elementary_charge, physical_constants
         from scipy.integrate import trapezoid
-        from wren.dos.runner import run
+        from cube.dos.runner import run
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             with h5py.File(root/'md.h5', 'w') as h:
@@ -70,7 +70,7 @@ class SiteEnergyTests(unittest.TestCase):
                 run(normalize({**raw,'output':'missing'},root))
 
     def test_environment_exactly_once_and_ionic_signs(self):
-        from wren.dos.site_dos import EV,site_rows
+        from cube.dos.site_dos import EV,site_rows
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp)/'env.csv'
             header = 'frame,time_ps,mol,neutral_resid,cat_resid,ani_resid,cat_static_eV,cat_induction_eV,ani_static_eV,ani_induction_eV\n'
@@ -88,7 +88,7 @@ class SiteEnergyTests(unittest.TestCase):
 
     def test_cpu_multipoles_and_induced_dipoles(self):
         import numpy as np
-        from wren.dos import thole,thole_cpu
+        from cube.dos import thole,thole_cpu
         x=np.array([[0.,0.,0.],[3.,-1.,2.]])
         s=np.zeros((2,10)); s[:,0]=[1.,-1.]
         groups=np.arange(2)
@@ -106,7 +106,7 @@ class SiteEnergyTests(unittest.TestCase):
         import csv
         import h5py
         import json
-        from wren.dos.runner import run
+        from cube.dos.runner import run
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp)
             with h5py.File(root/'md.h5','w') as f:
@@ -134,7 +134,7 @@ class SiteEnergyTests(unittest.TestCase):
         import csv
         import h5py
         import numpy as np
-        from wren.dos import site_worker
+        from cube.dos import site_worker
         with tempfile.TemporaryDirectory() as tmp:
             out=Path(tmp)
             params={'elements':np.array(['O','H','H']), 'edges':np.array([[0,1],[0,2]]),

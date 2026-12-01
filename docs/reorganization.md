@@ -11,7 +11,7 @@
 示例值是两条不同曲率的合成谐势能面，不是材料的 S0/S1 计算结果。
 
 ```python
-from wren.reorganization import (
+from cube.reorganization import (
     ElectronicState, FourPointEnergies, analyze_four_point_pair,
 )
 

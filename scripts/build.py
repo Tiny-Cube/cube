@@ -6,7 +6,7 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-BUILD = Path(os.environ.get('WREN_BUILD_DIR', ROOT/'build/cmake')).resolve()
+BUILD = Path(os.environ.get('CUBE_BUILD_DIR', ROOT/'build/cmake')).resolve()
 
 
 def main():

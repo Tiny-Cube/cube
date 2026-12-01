@@ -1,4 +1,4 @@
-"""Global limits, scheduling, and dispatch through the Wren CLI."""
+"""Global limits, scheduling, and dispatch through the Cube CLI."""
 
 import json
 import os
@@ -9,9 +9,9 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from wren.workflow.control import load_input
-from wren.workflow.molecular_jobs import _run_batch
-from wren.workflow import resources
+from cube.workflow.control import load_input
+from cube.workflow.molecular_jobs import _run_batch
+from cube.workflow import resources
 
 
 class DeviceSourceTest(unittest.TestCase):
@@ -92,7 +92,7 @@ class DeviceSourceTest(unittest.TestCase):
 
         with (
             patch.dict(os.environ, CUDA_VISIBLE_DEVICES="GPU-x,GPU-y"),
-            patch("wren.dos.resources.available_cpus", return_value=[4, 5, 8, 9]),
+            patch("cube.dos.resources.available_cpus", return_value=[4, 5, 8, 9]),
             patch("subprocess.run", side_effect=worker),
         ):
             self.assertEqual(
@@ -117,7 +117,7 @@ class DeviceSourceTest(unittest.TestCase):
                 clear=True,
             ),
             patch(
-                "wren.workflow.resources.available_cpus", return_value=list(range(8))
+                "cube.workflow.resources.available_cpus", return_value=list(range(8))
             ),
         ):
             env = resources.runtime(
@@ -146,7 +146,7 @@ class DeviceSourceTest(unittest.TestCase):
             .replace("gpu-count=2", "gpu-count=0\ncpu-cores=2")
             .replace("threads=2", "threads=1\nmethod=hf\nbasis-set=sto-3g")
         )
-        cmd = [sys.executable, "-m", "wren.workflow", str(self.path)]
+        cmd = [sys.executable, "-m", "cube.workflow", str(self.path)]
 
         def run(args):
             p = subprocess.run(cmd + args, text=True, capture_output=True)

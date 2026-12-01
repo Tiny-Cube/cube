@@ -7,7 +7,7 @@ uv run python scripts/benchmark.py --output runs/performance_new
 ```
 
 CMake 3.25+ configures a dedicated Release tree in `build/benchmark`. The
-`wren_benchmarks` target builds the current C++, Fortran and Cargo kernel and
+`cube_benchmarks` target builds the current C++, Fortran and Cargo kernel and
 CLI programs. See its CMakeCache.txt for compiler paths and flags. The Rust
 examples use the Cargo release profile. Fortran checks internal to the model
 remain enabled in Release builds.

@@ -17,4 +17,4 @@ a = [22, 23]
 b = [22, 23]
 
 [output]
-file = "../../../build/charged-benzene/wren-transfer.json"
+file = "../../../build/charged-benzene/cube-transfer.json"

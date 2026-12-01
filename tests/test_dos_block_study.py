@@ -24,7 +24,7 @@ class OfflineDosBlocksTests(unittest.TestCase):
 
     def archive(self, *, mode='monomer-orbitals', indices=range(10, 24, 2), grid=(-1., 0., 1.)):
         import numpy as np
-        # Standard Wren output columns frame_0..frame_6 preserve the order in
+        # Standard Cube output columns frame_0..frame_6 preserve the order in
         # spectra.json, rather than encoding the actual MD frame numbers.
         curves = np.array([[0, 2, 5], [2, 2, 7], [3, 2, 0], [5, 2, 0],
                            [6, 2, 0], [8, 2, 0], [100, 2, 100]])
@@ -54,12 +54,12 @@ class OfflineDosBlocksTests(unittest.TestCase):
 
     def test_normal_cli_reuses_only_the_archived_spectra_and_extends_sizes(self):
         import numpy as np
-        from wren.dos.block_study import run_block_study
-        from wren.dos.cli import main
+        from cube.dos.block_study import run_block_study
+        from cube.dos.cli import main
         self.archive()
         output = self.root/'results-blocks'
-        script = ('import sys; from wren.dos.cli import main; '
-                  'assert main(sys.argv[1:])==0; assert "wren.dos.runner" not in sys.modules; '
+        script = ('import sys; from cube.dos.cli import main; '
+                  'assert main(sys.argv[1:])==0; assert "cube.dos.runner" not in sys.modules; '
                   'assert not any(k.startswith(("pyscf","gpu4pyscf")) for k in sys.modules)')
         process = subprocess.run([sys.executable, '-c', script, str(self.control), '--block-study', '1', '2', '--check'],
                                  cwd=self.root, text=True, capture_output=True)
@@ -81,7 +81,7 @@ class OfflineDosBlocksTests(unittest.TestCase):
             run_block_study(self.source, [2, 3], resume=True)
 
     def test_source_integrity_grid_and_frame_order_checked_before_outputs(self):
-        from wren.dos.block_study import run_block_study
+        from cube.dos.block_study import run_block_study
         for problem, pattern in (('request', 'fingerprint'), ('status', 'completed'), ('hash', 'hash'),
                                  ('grid', 'energy axis'), ('mean', 'mean DOS'), ('labels', 'ordered frame'),
                                  ('frame-order', 'source request order'), ('gapped', 'equally spaced')):
@@ -114,7 +114,7 @@ class OfflineDosBlocksTests(unittest.TestCase):
                 self.assertFalse((self.root/'results-blocks').exists())
 
     def test_aligned_periodic_and_preflight_block_sizes(self):
-        from wren.dos.block_study import run_block_study
+        from cube.dos.block_study import run_block_study
         self.archive(mode='periodic')
         result = run_block_study(self.source, [3], expected_mode='periodic', check_only=True)
         self.assertEqual(result['status'], 'validated')

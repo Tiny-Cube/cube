@@ -1,0 +1,271 @@
+"""Resource planning for one Cube process tree on one allocated node."""
+
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import signal
+import sys
+
+from cube.dos.resources import available_cpus, gpu_tokens
+
+SECTION = "device_source"
+FIELDS = {"total_cpu", "total_gpu", "total_mem"}
+THREAD_VARS = (
+    "OMP_NUM_THREADS",
+    "MKL_NUM_THREADS",
+    "OPENBLAS_NUM_THREADS",
+    "NUMEXPR_NUM_THREADS",
+    "BLIS_NUM_THREADS",
+    "VECLIB_MAXIMUM_THREADS",
+)
+
+
+def normalize(raw):
+    result = {}
+    for key in ("total_cpu", "total_gpu"):
+        if key in raw:
+            if not re.fullmatch(r"[0-9]+", raw[key]) or (
+                key == "total_cpu" and int(raw[key]) < 1
+            ):
+                raise ValueError(
+                    f"{key} requires a nonnegative integer (total_cpu >= 1)"
+                )
+            result[key] = int(raw[key])
+    if "total_mem" in raw:
+        match = re.fullmatch(
+            r"(\d+(?:\.\d+)?)\s*(MB|GB|TB|MiB|GiB|TiB)", raw["total_mem"], re.I
+        )
+        if not match:
+            raise ValueError(
+                "total_mem needs a positive size with MB/GB/TB or MiB/GiB/TiB"
+            )
+        size, unit = match.groups()
+        from decimal import Decimal
+
+        scale = {
+            "mb": 10**6,
+            "gb": 10**9,
+            "tb": 10**12,
+            "mib": 2**20,
+            "gib": 2**30,
+            "tib": 2**40,
+        }
+        result["total_mem"] = int(Decimal(size) * scale[unit.lower()] / 10**6)
+        if result["total_mem"] < 1:
+            raise ValueError("total_mem must be at least 1 MB")
+    return result
+
+
+def molecular_workers(settings):
+    return (
+        settings["gpu-count"]
+        or settings.get("cpu-cores", settings["threads"]) // settings["threads"]
+    )
+
+
+def prerequisite_settings(mono, pair):
+    # Fragment SCFs are part of the two-mol stage. Its allocation also applies to cache misses.
+    settings = dict(mono)
+    if settings["qc-engine"] == "gpu-pyscf":
+        settings["gpu-count"] = (
+            min(settings["gpu-count"], pair["gpu-count"]) if pair["gpu-count"] else 1
+        )
+    settings.pop("cpu-cores", None)
+    if "cpu-cores" in pair:
+        settings["cpu-cores"] = pair["cpu-cores"]
+    return settings
+
+
+def demand(name, s):
+    if name in ("one-mol", "two-mol"):
+        workers = molecular_workers(s)
+        cpu = s["threads"] * workers
+        if workers < 1 or cpu > s.get("cpu-cores", cpu):
+            raise ValueError(
+                f"${name}: cpu-cores must cover threads × simultaneous workers"
+            )
+        return dict(
+            cpu=s.get("cpu-cores", cpu),
+            gpu=s["gpu-count"],
+            mem_mb=workers * s["max-memory-mb"],
+        )
+    qc = s.get("qc-engine") == "gpu-pyscf"
+    if name == "dos":
+        gpu = s.get(
+            "gpu-count",
+            int(s.get("dos-backend") == "gpu" or (qc and s["mode"] != "tight-binding")),
+        )
+        return dict(
+            cpu=s.get("cpu-cores", s.get("threads", 1)),
+            gpu=gpu,
+            mem_mb=0 if s["mode"] == "tight-binding" else s.get("max-memory-mb", 0),
+        )
+    if name in ("reorganization-energy", "surface-hopping-dynamics"):
+        return dict(
+            cpu=s.get("threads", 1), gpu=int(qc), mem_mb=s.get("max-memory-mb", 0)
+        )
+    return dict(cpu=1, gpu=int(name == "kmc" and s.get("backend") == "gpu"), mem_mb=0)
+
+
+def allocations(sections, tasks):
+    result = {}
+    for name in tasks:
+        needed = demand(name, sections[name])
+        if (name == "two-mol" and "one-mol" in sections
+                and sections[name].get("transfer-integrals-method") != ["pod2"]
+                and not sections[name].get("use-qmmm") and not sections["one-mol"].get("use-qmmm")):
+            sub = demand(
+                "one-mol", prerequisite_settings(sections["one-mol"], sections[name])
+            )
+            needed = {k: max(v, sub[k]) for k, v in needed.items()}
+        result[name] = needed
+    return result
+
+
+def check(limits, requests):
+    for stage, row in requests.items():
+        for key, total in [
+            ("cpu", "total_cpu"),
+            ("gpu", "total_gpu"),
+            ("mem_mb", "total_mem"),
+        ]:
+            if total in limits and row[key] > limits[total]:
+                unit = " MB" if key == "mem_mb" else ""
+                raise ValueError(
+                    f"${stage} needs {row[key]}{unit} for {total}, available {limits[total]}{unit}"
+                )
+
+
+def runtime(requested, rows):
+    cpus = available_cpus()
+    slurm_cpus = os.environ.get("SLURM_CPUS_PER_TASK") or os.environ.get(
+        "SLURM_CPUS_ON_NODE"
+    )
+    if slurm_cpus and slurm_cpus.isdecimal() and int(slurm_cpus) > 0:
+        cpus = cpus[: int(slurm_cpus)]
+    cpus = cpus[: requested.get("total_cpu")]
+    if not hasattr(os, "sched_setaffinity"):
+        raise ValueError("$device_source requires Linux CPU affinity")
+    max_gpu = max((r["gpu"] for r in rows.values()), default=0)
+    mask = os.environ.get("CUDA_VISIBLE_DEVICES")
+    if max_gpu and mask is None and os.getenv("SLURM_JOB_ID"):
+        raise ValueError(
+            "Slurm did not expose CUDA_VISIBLE_DEVICES; launch cube in an allocated GPU job step"
+        )
+    tokens = gpu_tokens(max_gpu, mask)
+    if max_gpu and mask is None:
+        import cupy
+
+        if cupy.cuda.runtime.getDeviceCount() < max_gpu:
+            raise ValueError(f"requested {max_gpu} GPUs but CUDA exposes fewer devices")
+    limits = dict(requested, total_cpu=len(cpus), total_gpu=len(tokens))
+    memory = []
+    if "total_mem" in requested:
+        memory.append(requested["total_mem"])
+    if hasattr(os, "sysconf"):
+        memory.append(os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE") // 10**6)
+    for key, multiplier in [
+        ("SLURM_MEM_PER_NODE", 1),
+        ("SLURM_MEM_PER_CPU", int(slurm_cpus or len(cpus))),
+    ]:
+        value = os.environ.get(key, "")
+        if value.isdecimal() and int(value) > 0:
+            memory.append(int(value) * multiplier * 2**20 // 10**6)
+    if memory:
+        limits["total_mem"] = min(memory)
+    check(limits, rows)
+    return dict(cpu_ids=cpus, gpu_devices=tokens, limits=limits, modules=rows)
+
+
+def group_memory_bytes(group):
+    """Sample proportional resident memory, counting shared pages proportionally."""
+    total = 0
+    for pid in Path("/proc").iterdir():
+        if not pid.name.isdecimal():
+            continue
+        try:
+            if os.getpgid(int(pid.name)) != group:
+                continue
+            # Older enterprise kernels expose smaps without the rollup shortcut.
+            smaps = pid / "smaps_rollup"
+            if not smaps.exists():
+                smaps = pid / "smaps"
+            with smaps.open(errors="replace") as stream:
+                total += sum(
+                    int(line.split()[1]) * 1024
+                    for line in stream
+                    if line.startswith("Pss:")
+                )
+        except (FileNotFoundError, ProcessLookupError):
+            continue
+    return total
+
+
+def launch(control, only, resume, plan):
+    from dataclasses import asdict
+
+    info = runtime(control.sections[SECTION], plan["resource_requests"])
+    env = dict(os.environ, CUDA_VISIBLE_DEVICES=",".join(info["gpu_devices"]))
+    env.update(dict.fromkeys(THREAD_VARS, str(len(info["cpu_ids"]))))
+    env["OMP_THREAD_LIMIT"] = str(len(info["cpu_ids"]))
+    env["PYTHONPATH"] = os.pathsep.join(
+        [str(Path(__file__).resolve().parents[2]), env.get("PYTHONPATH", "")]
+    )
+    request = dict(
+        control=dict(asdict(control), path=str(control.path)),
+        only=only,
+        resume=resume,
+        resources=info,
+    )
+    # A separate process group includes QC, GDMA and all other workers.
+    with subprocess.Popen(
+        [sys.executable, "-m", "cube.workflow.resources"],
+        stdin=subprocess.PIPE,
+        text=True,
+        env=env,
+        process_group=0,
+    ) as proc:
+        try:
+            proc.stdin.write(json.dumps(request))
+            proc.stdin.close()
+            while proc.poll() is None:
+                try:
+                    proc.wait(
+                        timeout=1 if "total_mem" in control.sections[SECTION] else None
+                    )
+                except subprocess.TimeoutExpired:
+                    limit = info["limits"]["total_mem"]
+                    if group_memory_bytes(proc.pid) > limit * 10**6:
+                        raise RuntimeError(
+                            f"$device_source total_mem exceeded ({limit} MB across workflow processes)"
+                        )
+        finally:
+            if proc.poll() is None:
+                try:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+    if proc.returncode not in (0, 2):
+        raise RuntimeError(
+            f"workflow process failed (exit {proc.returncode}); see preceding error"
+        )
+    return proc.returncode
+
+
+def main():
+    # Set affinity before loading NumPy, CUDA or any numerical thread pools.
+    data = json.load(sys.stdin)
+    os.sched_setaffinity(0, data["resources"]["cpu_ids"])
+    from .control import WorkflowInput
+    from .runner import _run_workflow
+
+    control = WorkflowInput(**dict(data["control"], path=Path(data["control"]["path"])))
+    return _run_workflow(
+        control, control.execution_plan(data["only"]), data["resume"], data["resources"]
+    )
+
+
+if __name__ == "__main__":
+    sys.exit(main())

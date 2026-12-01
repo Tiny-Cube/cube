@@ -1,4 +1,4 @@
-"""Index all 100 matching, completed electron calculations for Wren KMC."""
+"""Index all 100 matching, completed electron calculations for Cube KMC."""
 import argparse
 import hashlib
 import json
@@ -6,7 +6,7 @@ from pathlib import Path
 
 import h5py
 import numpy as np
-from wren.quantum.cli import _write_result
+from cube.quantum.cli import _write_result
 
 
 def index(case, monomers):

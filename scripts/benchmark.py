@@ -24,8 +24,8 @@ def run(command, **kwargs):
 
 def build():
     run(['cmake', '-S', ROOT, '-B', BUILD, '-DCMAKE_BUILD_TYPE=Release',
-         '-DWREN_BUILD_PYTHON=OFF', '-DBUILD_TESTING=OFF'])
-    run(['cmake', '--build', BUILD, '--config', 'Release', '--parallel', '--target', 'wren_benchmarks'])
+         '-DCUBE_BUILD_PYTHON=OFF', '-DBUILD_TESTING=OFF'])
+    run(['cmake', '--build', BUILD, '--config', 'Release', '--parallel', '--target', 'cube_benchmarks'])
 
 
 def main():
@@ -46,7 +46,7 @@ def main():
     env=os.environ.copy(); env['PYTHONPATH']=str(ROOT/'src')
     kernels={'python':[args.python,'benchmarks/kernel.py'],
              **{lang:[str(bin_dir/f'kernel-{lang}')] for lang in LANGS[1:]}}
-    clis={'python':[args.python,'-m','wren'],
+    clis={'python':[args.python,'-m','cube.cli'],
           'cpp':[str(bin_dir/'ukmc-cpp')], 'rust':[str(bin_dir/'ukmc-rust')],
           'fortran':[str(bin_dir/'ukmc-fortran')]}
     workloads=[('two_state','examples/two_state.kmc',200000),

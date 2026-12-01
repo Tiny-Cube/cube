@@ -7,8 +7,8 @@ The trajectory was written every 5 fs. `frames.json` selects snapshot indices 4,
 From the repository root, run
 
 ```bash
-wren-dos examples/dos/naphthalene-md/dos.toml
-wren-dos examples/dos/naphthalene-md/dos.toml --block-study 1 2 4
+cube-dos examples/dos/naphthalene-md/dos.toml
+cube-dos examples/dos/naphthalene-md/dos.toml --block-study 1 2 4
 ```
 
 The control uses periodic PBE/GTH-SZV, the internal GTH cell-mean reference, and a 2×1×1 mesh. The primary output is an eight-frame trajectory average, with four two-frame blocks. It demonstrates the calculation and error estimator on a short, correlated piece of dynamics. Equilibrium material spectra require convergence with sampling, cell size, basis and k mesh.

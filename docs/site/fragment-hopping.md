@@ -5,11 +5,11 @@
 ## 运行三片段算例
 
 ```bash
-uv run --extra dynamics wren-surface-hopping examples/surface-hopping/fragment-sites.toml --check
-uv run --extra dynamics wren-surface-hopping examples/surface-hopping/fragment-sites.toml
+uv run --extra dynamics cube-surface-hopping examples/surface-hopping/fragment-sites.toml --check
+uv run --extra dynamics cube-surface-hopping examples/surface-hopping/fragment-sites.toml
 ```
 
-控制文件选择 `[model] type = "fragment-sites"`，`file = "fragment-sites.json"` 给出中心与接触参数。也可以在 Wren 的 `$surface-hopping-dynamics` 段中把 `input` 指向这个 TOML。示例轨迹写在 `build/surface-hopping/fragment-sites/`，使用同一组初始核位置和动量，指定在 A 处制备局域电子态。电子相干传播及随机势能面跳跃由 FSSH 引擎完成。[Tully，1990](https://doi.org/10.1063/1.459170)
+控制文件选择 `[model] type = "fragment-sites"`，`file = "fragment-sites.json"` 给出中心与接触参数。也可以在 Cube 的 `$surface-hopping-dynamics` 段中把 `input` 指向这个 TOML。示例轨迹写在 `build/surface-hopping/fragment-sites/`，使用同一组初始核位置和动量，指定在 A 处制备局域电子态。电子相干传播及随机势能面跳跃由 FSSH 引擎完成。[Tully，1990](https://doi.org/10.1063/1.459170)
 
 ## 从接触参数构造 Hamiltonian
 
@@ -50,13 +50,13 @@ $$
 
 ## 用 PySCF 在每个核构型上重新求电子态
 
-`pyscf-sa-casscf` 接受一个孤立分子或有限分子簇的 XYZ。在每个核步，CPU PySCF 使用 RHF（单重态）或 ROHF（双重态）轨道启动等权态平均 CASSCF 计算，给出相同总自旋各态的总能量、各态的解析核梯度和两两导数耦合。Wren 用当前活性态的力移动原子，传播各绝热态的电子振幅，并在接受跳跃时沿导数耦合方向调整核动量。适用体系要求所选活性空间能描述关注的激发或电荷重排。[Tully 的 FSSH](https://doi.org/10.1063/1.459170)、[PySCF 的态平均 CASSCF](https://pyscf.org/user/mcscf.html)、[SA-CASSCF 解析态间耦合](https://doi.org/10.1021/acs.jctc.6b00384)
+`pyscf-sa-casscf` 接受一个孤立分子或有限分子簇的 XYZ。在每个核步，CPU PySCF 使用 RHF（单重态）或 ROHF（双重态）轨道启动等权态平均 CASSCF 计算，给出相同总自旋各态的总能量、各态的解析核梯度和两两导数耦合。Cube 用当前活性态的力移动原子，传播各绝热态的电子振幅，并在接受跳跃时沿导数耦合方向调整核动量。适用体系要求所选活性空间能描述关注的激发或电荷重排。[Tully 的 FSSH](https://doi.org/10.1063/1.459170)、[PySCF 的态平均 CASSCF](https://pyscf.org/user/mcscf.html)、[SA-CASSCF 解析态间耦合](https://doi.org/10.1021/acs.jctc.6b00384)
 
 从仓库根目录运行下面的乙烯示例。第一条命令使用常规 `$surface-hopping` 主入口，第二条只检查 LiH 的独立动力学输入。
 
 ```bash
-uv run --extra dynamics --extra quantum wren examples/surface-hopping/ethene.input
-uv run --extra dynamics --extra quantum wren-surface-hopping examples/surface-hopping/lih-casscf.toml --check
+uv run --extra dynamics --extra quantum cube examples/surface-hopping/ethene.input
+uv run --extra dynamics --extra quantum cube-surface-hopping examples/surface-hopping/lih-casscf.toml --check
 ```
 
 `$surface-hopping-dynamics` 的 `input` 指向动力学 TOML。其中 `[model]` 设为 `type = "pyscf-sa-casscf"`，`file = "ethene-casscf.json"`。JSON 中的 `xyz` 相对于该 JSON，元素顺序确定核坐标和各数组排列。乙烯的输入如下。
@@ -80,7 +80,7 @@ uv run --extra dynamics --extra quantum wren-surface-hopping examples/surface-ho
 
 ### 运动基组中的相位与导数耦合
 
-PySCF 在每个构型使用随原子移动的 AO 基组。Wren 用两套 AO 间的交叉重叠积分构造前后多电子态的重叠矩阵，包括 CI 组态及双占据核心。每个能量序号对应的对角重叠须超过阈值，并优于行列中与其他已跟踪态的重叠。随后将 CI 的符号对齐再计算解析耦合。未纳入活性空间或根集合的电子态仍会限制动力学的可解释范围。[PySCF 多参考态接口](https://pyscf.org/user/mcscf.html)
+PySCF 在每个构型使用随原子移动的 AO 基组。Cube 用两套 AO 间的交叉重叠积分构造前后多电子态的重叠矩阵，包括 CI 组态及双占据核心。每个能量序号对应的对角重叠须超过阈值，并优于行列中与其他已跟踪态的重叠。随后将 CI 的符号对齐再计算解析耦合。未纳入活性空间或根集合的电子态仍会限制动力学的可解释范围。[PySCF 多参考态接口](https://pyscf.org/user/mcscf.html)
 
 引擎使用 $d_{ij}=\langle\Psi_i|\nabla_R\Psi_j\rangle$。适配器请求能量加权的解析态间导数，再显式除以 $E_j-E_i$，保证电子传播和动量调整使用一致的下标和符号。`use_etfs = true` 为默认值，应用电子平移因子的修正以消除耦合中的整体平移分量。`false` 给出包含移动基组贡献的通常导数耦合，可与相邻构型的全波函数重叠差分直接比较。[PySCF NAC 接口](https://pyscf.org/pyscf_api_docs/pyscf.nac.html)、[Fatehi 与 Subotnik 的电子平移因子](https://doi.org/10.1021/jz3006173)
 
@@ -102,7 +102,7 @@ PySCF 在每个构型使用随原子移动的 AO 基组。Wren 用两套 AO 间�
 ## 从有机二聚体上的局域空穴出发
 
 ```bash
-uv run --extra dynamics --extra quantum wren examples/surface-hopping/ethene-hole.input
+uv run --extra dynamics --extra quantum cube examples/surface-hopping/ethene-hole.input
 ```
 
 该算例将两个乙烯分子相隔 3.6 Å 平行堆叠，并在平面内错开 0.4 Å、0.2 Å。体系总电荷为 $+1$，总电子数为 31。以 ROHF 轨道 15 和 16 启动三电子两轨道的 SA-CASSCF，对同一个自旋双重态空间内最低两个绝热根等权优化。计算检查两个根的 $\langle S^2\rangle=0.75$。每个构型均重算能量、梯度、导数耦合及电子密度。
@@ -118,7 +118,7 @@ uv run --extra dynamics --extra quantum wren examples/surface-hopping/ethene-hol
 }
 ```
 
-在动力学 TOML 的 `[initial]` 中设置 `hole-fragment = "A"`。Wren 在所跟踪绝热态张成的空间内寻找使 A 的净电荷最大的归一化振幅，再按 $|c_I|^2$ 抽取每条轨迹的初始活性面。阴离子的 `electron-fragment` 选择净电荷最小的态。若给定空间无法唯一选出极值，程序报错。体系电荷、投影定义和所选态共同决定实际能达到的局域程度。
+在动力学 TOML 的 `[initial]` 中设置 `hole-fragment = "A"`。Cube 在所跟踪绝热态张成的空间内寻找使 A 的净电荷最大的归一化振幅，再按 $|c_I|^2$ 抽取每条轨迹的初始活性面。阴离子的 `electron-fragment` 选择净电荷最小的态。若给定空间无法唯一选出极值，程序报错。体系电荷、投影定义和所选态共同决定实际能达到的局域程度。
 
 ### 用跃迁密度计算片段电荷
 
@@ -131,7 +131,7 @@ $$
 
 完整分组满足 $\sum_F Q^F=Q_{\mathrm{mol}}I$。程序在每个构型检验此矩阵恒等式。每个采样行记录 `fragment_net_charges_e` 和 `fragment_electron_populations`，以及两态振幅与片段电荷矩阵，供独立重算。一次随机轨迹的活性势能面与相干波函数的片段电荷各有含义；只用活性面电荷或按 $|c_I|^2$ 混合各态电荷都会丢失干涉项。电子部分使用密度矩阵，片段电荷依赖所选布居划分及基组。
 
-开壳层轨道来自 ROHF，完整 CASSCF 计算与响应保留指定的双重态 CI。在 PySCF 2.15 的态间导数实现中，双占据 inactive core 的扣除项使用闭壳层的空间密度收缩；Wren 为该次 NAC 求值提供相应的空间轨道梯度驱动。LiH⁺ 与乙烯阳离子二聚体均可用两相邻几何的多电子重叠独立检验这一处理。电子平移因子默认用于传播。符号差分检验使用未经 ETF 修正的导数耦合。[PySCF SA-CASSCF NAC 实现](https://pyscf.org/_modules/pyscf/nac/sacasscf.html)
+开壳层轨道来自 ROHF，完整 CASSCF 计算与响应保留指定的双重态 CI。在 PySCF 2.15 的态间导数实现中，双占据 inactive core 的扣除项使用闭壳层的空间密度收缩；Cube 为该次 NAC 求值提供相应的空间轨道梯度驱动。LiH⁺ 与乙烯阳离子二聚体均可用两相邻几何的多电子重叠独立检验这一处理。电子平移因子默认用于传播。符号差分检验使用未经 ETF 修正的导数耦合。[PySCF SA-CASSCF NAC 实现](https://pyscf.org/_modules/pyscf/nac/sacasscf.html)
 
 在 PySCF 2.15.0 的实算中，片段 A、B 起始的净电荷分别为 +0.99990820 e 和 +0.00009180 e。传播 12 au（0.2903 fs）后的结果如下。
 

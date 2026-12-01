@@ -1,7 +1,7 @@
-name: Wren documentation
+name: Cube documentation
 on:
   push:
-    branches: [main, feat/wren]
+    branches: [main, feat/cube]
     paths: ['docs/site/**', 'CMakeLists.txt', 'pyproject.toml', 'uv.lock', '.github/workflows/docs.yml']
   pull_request:
     paths: ['docs/site/**', 'CMakeLists.txt', 'pyproject.toml', 'uv.lock', '.github/workflows/docs.yml']
@@ -23,10 +23,10 @@ jobs:
           python-version: '3.13'
       - run: uv sync --locked --extra docs
       - run: >
-          cmake -S . -B build/manual -DWREN_BUILD_DOCS=ON -DBUILD_TESTING=OFF
-          -DWREN_BUILD_CPP=OFF -DWREN_BUILD_RUST=OFF -DWREN_BUILD_FORTRAN=OFF
-          -DWREN_BUILD_PYTHON=OFF -DPython3_EXECUTABLE="$PWD/.venv/bin/python"
-      - run: cmake --build build/manual --target wren_docs
+          cmake -S . -B build/manual -DCUBE_BUILD_DOCS=ON -DBUILD_TESTING=OFF
+          -DCUBE_BUILD_CPP=OFF -DCUBE_BUILD_RUST=OFF -DCUBE_BUILD_FORTRAN=OFF
+          -DCUBE_BUILD_PYTHON=OFF -DPython3_EXECUTABLE="$PWD/.venv/bin/python"
+      - run: cmake --build build/manual --target cube_docs
       - uses: actions/upload-pages-artifact@v3
         with:
           path: build/manual/html

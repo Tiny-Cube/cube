@@ -9,7 +9,7 @@ import unittest
 
 try:
     import numpy as np
-    from wren.workflow.separated_embedding import read_separated_embedding
+    from cube.workflow.separated_embedding import read_separated_embedding
 except ImportError:
     np = None
 
@@ -110,8 +110,8 @@ class SeparatedEmbeddingTests(unittest.TestCase):
     def test_physical_single_point_matches_manual_charge_and_lj(self):
         from scipy.constants import Avogadro, physical_constants
         from pyscf import gto, lib, qmmm, scf
-        from wren.quantum.config import SCFConfig
-        from wren.workflow.scf import make_mean_field
+        from cube.quantum.config import SCFConfig
+        from cube.workflow.scf import make_mean_field
         atoms, env, _ = read_separated_embedding(self.xyz, self.top, self.ff)
         with lib.with_omp_threads(1):
             conf = SCFConfig(xc='hf', basis='sto-3g', threads=1, auxbasis='weigend')

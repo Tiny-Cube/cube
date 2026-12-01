@@ -8,13 +8,13 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from wren import Engine
-from wren.rates import marcus, arrhenius, miller_abrahams
+from cube import Engine
+from cube.rates import marcus, arrhenius, miller_abrahams
 
 ROOT = Path(__file__).resolve().parents[1]
-BIN = Path(os.environ.get('WREN_BIN_DIR', ROOT/'build/cmake/bin'))
+BIN = Path(os.environ.get('CUBE_BIN_DIR', ROOT/'build/cmake/bin'))
 COMMANDS = {
-    'python': [sys.executable, '-m', 'wren'],
+    'python': [sys.executable, '-m', 'cube.cli'],
     'cpp': [str(BIN/'ukmc-cpp')],
     'rust': [str(BIN/'ukmc-rust')],
     'fortran': [str(BIN/'ukmc-fortran')],
@@ -30,7 +30,7 @@ class ConformanceTests(unittest.TestCase):
     def setUpClass(cls):
         missing = [command[0] for name, command in COMMANDS.items() if name != 'python' and not Path(command[0]).is_file()]
         if missing:
-            raise RuntimeError('Build the CMake targets first (or set WREN_BIN_DIR): ' + ', '.join(missing))
+            raise RuntimeError('Build the CMake targets first (or set CUBE_BIN_DIR): ' + ', '.join(missing))
 
     def compare(self, model, steps, seed, until=None):
         outputs = {}

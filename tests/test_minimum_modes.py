@@ -6,7 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from wren.workflow.control import load_input
+from cube.workflow.control import load_input
 
 QC = all(find_spec(name) for name in ('numpy', 'scipy', 'pyscf', 'geometric'))
 NH3 = """4
@@ -22,7 +22,7 @@ H -0.5 -0.8660254038 0
 class FrequencyTests(unittest.TestCase):
     def test_rigid_subspace_and_hessian_checkpoint(self):
         import numpy as np
-        from wren.workflow.minimum_modes import normal_modes, numerical_hessian, WAVENUMBER
+        from cube.workflow.minimum_modes import normal_modes, numerical_hessian, WAVENUMBER
         xyz = np.array([[0., 0., -1.], [0., 0., 1.]])
         mass = np.array([1., 2.])
         h = np.zeros((6,6))
@@ -49,7 +49,7 @@ class FrequencyTests(unittest.TestCase):
     def test_frozen_negative_translation_and_bounded_repair(self):
         import numpy as np
         from pyscf import gto
-        from wren.workflow.minimum_modes import frequency_options, verify_minimum, MinimumNeedsReview
+        from cube.workflow.minimum_modes import frequency_options, verify_minimum, MinimumNeedsReview
         mol = gto.M(atom='He 0 0 0', basis='sto-3g', verbose=0)
         def evaluate(g):
             x,y,z = g.atom_coords()[0]
@@ -71,7 +71,7 @@ class FrequencyTests(unittest.TestCase):
             self.assertEqual(json.loads((base/'bad.json').read_text())['status'], 'needs_review')
 
     def test_imaginary_mode_via_input_and_partial_batch(self):
-        from wren.workflow.runner import run_workflow
+        from cube.workflow.runner import run_workflow
         with TemporaryDirectory() as td:
             base = Path(td)
             (base/'ammonia.xyz').write_text(NH3)
@@ -116,7 +116,7 @@ $end
     def test_soft_mode_with_step_dependent_sign_needs_review(self):
         import numpy as np
         from pyscf import gto
-        from wren.workflow.minimum_modes import MinimumNeedsReview, frequency_options, verify_minimum
+        from cube.workflow.minimum_modes import MinimumNeedsReview, frequency_options, verify_minimum
 
         mol = gto.M(atom='He 0 0 0', basis='sto-3g', verbose=0)
         def evaluate(geom):
@@ -134,7 +134,7 @@ $end
 
     def test_conformer_screen(self):
         import numpy as np
-        from wren.workflow.minimum_modes import conformer_change
+        from cube.workflow.minimum_modes import conformer_change
 
         coords = np.array([[-0.8, 1.3, 0.], [0., 0., 0.], [1.5, 0., 0.], [2.3, -1.3, 0.]])
         charges = [6]*4

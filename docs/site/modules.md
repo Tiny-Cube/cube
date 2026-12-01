@@ -2,7 +2,7 @@
 
 ## 通用 KMC 与载流子
 
-通用连续时间 KMC 用事件率之和决定等待时间，再按相对速率选择事件。Wren 保留 Python、
+通用连续时间 KMC 用事件率之和决定等待时间，再按相对速率选择事件。Cube 保留 Python、
 C++、Rust、Fortran 四套实现与一致随机数验证；通用引擎不要求模型必须是电荷输运。
 
 静态单载流子模型目前使用非绝热 Marcus 速率：
@@ -16,7 +16,7 @@ $$k_{ij}=\frac{2\pi}{\hbar}|J_{ij}|^2\frac{1}{\sqrt{4\pi\lambda_{ij}k_BT}}
 [Marcus，1956](https://doi.org/10.1063/1.1742723)。
 
 ```bash
-uv run --extra transport wren examples/charge-carrier/input
+uv run --extra transport cube examples/charge-carrier/input
 ```
 
 该示例使用合成周期链。在同一材料控制入口选择 `backend = gpu`，可以在 NVIDIA GPU 上并行推进独立单载流子轨迹。多载流子相互作用、有场漂移和动态 Hamiltonian 仍待扩展。[GPU KMC 用法](gpu-kmc.md)
@@ -40,13 +40,13 @@ $$\lambda_A=E_A(R_B)-E_A(R_A),\quad
 非绝热耦合方向调整动量，能量不足的跳跃受挫。方法源自
 [Tully，1990](https://doi.org/10.1063/1.459170)。
 
-Wren 已整合 Tully 1/2/3 和实固定正交基的多态 LVC provider，支持相位连续、电子子步、
+Cube 已整合 Tully 1/2/3 和实固定正交基的多态 LVC provider，支持相位连续、电子子步、
 能量守恒动量调整及可选 EDC。退相干近似参考
 [Granucci、Persico，2007](https://doi.org/10.1063/1.2715585)。
 
 ```bash
-uv run --extra dynamics wren examples/surface-hopping/input
-uv run --extra dynamics wren-surface-hopping examples/surface-hopping/tully1.toml --check
+uv run --extra dynamics cube examples/surface-hopping/input
+uv run --extra dynamics cube-surface-hopping examples/surface-hopping/tully1.toml --check
 ```
 
 对于 MD 抽取的有限分子簇，有两种描述可选。已有局域位点能和拟合耦合时，`fragment-sites` 推进片段中心和电子振幅。直接给分子几何时，`pyscf-sa-casscf` 在每个核步重新求相同自旋多重度下的态能、解析力和非绝热耦合，用相邻几何波函数重叠跟踪相位。单重态和双重态均有 CPU 算例。乙烯二聚体阳离子例子可指定空穴初始局域在分子 A，并用相干跃迁密度输出两个分子的净电荷。周期体相与长时间迁移率需独立研究。[控制文件、轨迹和量化验证](fragment-hopping.md)

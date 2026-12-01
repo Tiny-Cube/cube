@@ -1,0 +1,12 @@
+$kmc
+do = 1
+input = ../charge-carrier/chain.json
+electric-field-v-m = 10000000,0,0
+temperature = 300
+carriers = electron,hole
+trajectories = 256
+duration = 1e-9
+samples = 21
+relative-tolerance = 0.5
+output = results/drift
+$end

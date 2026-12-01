@@ -4,8 +4,8 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from wren.surface_hopping.casscf_input import read_casscf_model
-from wren.surface_hopping.control import load_control
+from cube.surface_hopping.casscf_input import read_casscf_model
+from cube.surface_hopping.control import load_control
 
 EXAMPLES = Path(__file__).resolve().parents[1]/'examples/surface-hopping'
 
@@ -37,7 +37,7 @@ class FragmentInput(unittest.TestCase):
 class DoubletFragmentCharges(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        from wren.surface_hopping.pyscf_casscf import SACASSCF
+        from cube.surface_hopping.pyscf_casscf import SACASSCF
         cfg, cls.q, _, _ = read_casscf_model(EXAMPLES/'lih-casscf.json')
         cls.provider = SACASSCF(dict(cfg, charge=1, multiplicity=2, active_electrons=1, use_etfs=False,
                                      fragments={'Li': [1], 'H': [2]}, orbital_gradient_tolerance=1e-6))
@@ -67,7 +67,7 @@ class DoubletFragmentCharges(unittest.TestCase):
         import numpy as np
         from pyscf import fci
         from dataclasses import replace
-        from wren.surface_hopping.fragment_charges import charge_operators, fragment_observables, localize_charge
+        from cube.surface_hopping.fragment_charges import charge_operators, fragment_observables, localize_charge
         frame = self.frame
         ops = frame.diagnostics['fragment_charge_operators_e']
         nuclei = frame.diagnostics['fragment_nuclear_charges_e']

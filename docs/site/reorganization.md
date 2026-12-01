@@ -12,7 +12,7 @@
 
 ## 从一个 XYZ 计算 S₀/S₁
 
-把下列内容保存为 `input`，并将 `molecule.xyz` 放在同一目录。启动命令为 `uv run --extra workflow wren input`。已提取 MD 帧时可将 `xyz` 行换成 `input = mol/frame2000/manifest.json` 和 `molecules = 1`。
+把下列内容保存为 `input`，并将 `molecule.xyz` 放在同一目录。启动命令为 `uv run --extra workflow cube input`。已提取 MD 帧时可将 `xyz` 行换成 `input = mol/frame2000/manifest.json` 和 `molecules = 1`。
 
 ```text
 $reorganization-energy
@@ -54,7 +54,7 @@ state-b = {name="cation",  charge=1, multiplicity=2, solver="scf", root=0}
 
 `charge` 指 QM 区的总电荷。冻结环境的总电荷允许非零，四个点使用相同的 MM 原子、坐标、电荷与 LJ 参数。计算带净电荷的有限簇时，应检查不同簇大小和静电边界下结果的收敛。两份 SCF 定义只有名字不同、但电荷和多重度完全相同时，需要用可区分两个局域电子态的求解器产生能量，然后走外部输入路线。[PySCF 静电嵌入](https://pyscf.org/user/qmmm.html)
 
-用显式簇时，`coordinates = coordinates.extxyz` 定义全体原子坐标、QM/MM 区域及冻结标记，`topology = topology.json` 定义原子身份、类型及部分电荷。可选的 `forcefield = forcefield.json` 给出成对 LJ 参数。这三个文件与 `environment = qmmm` 配合。已选定的簇会整体读入。另一种选择是 `input = manifest.json`、`mm-source = manifest` 和 `mm-vdw = tpr`。单独引用提取清单时，Wren 默认采用单体簇记录的全原子截断；可用 `mm-cutoff` 覆盖。只有缺少记录的历史清单才回到 12 Å。
+用显式簇时，`coordinates = coordinates.extxyz` 定义全体原子坐标、QM/MM 区域及冻结标记，`topology = topology.json` 定义原子身份、类型及部分电荷。可选的 `forcefield = forcefield.json` 给出成对 LJ 参数。这三个文件与 `environment = qmmm` 配合。已选定的簇会整体读入。另一种选择是 `input = manifest.json`、`mm-source = manifest` 和 `mm-vdw = tpr`。单独引用提取清单时，Cube 默认采用单体簇记录的全原子截断；可用 `mm-cutoff` 覆盖。只有缺少记录的历史清单才回到 12 Å。
 
 从 GROMACS 提取清单导出这一组文件，可运行：
 
@@ -78,7 +78,7 @@ imaginary-step-angstrom = 0.05
 frequency-step-bohr = 0.002
 ```
 
-`off`（默认）执行原有几何优化。`check` 验证收敛几何的曲率，发现负曲率时报告待复核。`repair` 允许自动调整几何。在中性态和带电态各自的势能面上，Wren 使用与优化相同的总梯度求中心差分 Hessian；冻结 MM 时包括静电和已配置的 QM–MM LJ 项。单边差分步长的单位是 bohr。一次完整差分需额外评估 $6N_{\rm QM}$ 个位移几何的梯度，另评估中心几何。86 个 QM 原子对应每个态 516 次位移梯度计算。差分列按检查点保存；相同几何、输入和实现可复用已完成的列。[geomeTRIC 数值 Hessian](https://geometric.readthedocs.io/en/latest/options.html)
+`off`（默认）执行原有几何优化。`check` 验证收敛几何的曲率，发现负曲率时报告待复核。`repair` 允许自动调整几何。在中性态和带电态各自的势能面上，Cube 使用与优化相同的总梯度求中心差分 Hessian；冻结 MM 时包括静电和已配置的 QM–MM LJ 项。单边差分步长的单位是 bohr。一次完整差分需额外评估 $6N_{\rm QM}$ 个位移几何的梯度，另评估中心几何。86 个 QM 原子对应每个态 516 次位移梯度计算。差分列按检查点保存；相同几何、输入和实现可复用已完成的列。[geomeTRIC 数值 Hessian](https://geometric.readthedocs.io/en/latest/options.html)
 
 求解质量加权 Hessian 后，以负波数（cm⁻¹）记录虚频。在真空中投影平移和转动子空间；冻结 MM 时检验全部 QM 笛卡尔自由度，以保留中央分子相对环境的位移。检验的结论限于该势能面和所允许的自由度。[QM/MM 部分 Hessian 研究](https://doi.org/10.1021/acs.jctc.4c00882)
 
@@ -87,7 +87,7 @@ frequency-step-bohr = 0.002
 3. 按负模式数优先、同数按能量较低选择下一轮候选。根据共价半径推断的明显成键变化、超过 60° 的重原子二面角变化会标记在分支诊断中。若两个无虚频候选对应明显不同的构象则交由人工选择。这些筛选只能识别部分构象变化，关键位点可用保存的坐标核对。
 4. 通过检查后才使用最终几何计算相应的垂直单点。重试达上限或没有合格分支时，保留诊断，批量任务继续处理其他分子。工作流报告 `partial`，载流子 CSV 只写入完整成功的分子。
 
-每个分子目录下的 `neutral.frequencies.json`、`cation.frequencies.json` 或 `anion.frequencies.json` 记录每次尝试的频率、几何、最低虚频方向和所选分支。显式 SCF 态对使用 `state_a` 和 `state_b`，TDA 使用 `RA` 和 `RB`。通过验频的状态为 `verified`，需要复核的状态为 `needs_review`。保留了每个分支各自的轨迹，标准 `.optimized.xyz`（TDA 为 `RA.xyz`、`RB.xyz`）对应最终选中的几何。更改设置时使用新的输出目录。当前实现使用 `src/wren/workflow/minimum_modes.py`，算法借鉴了 [atomate2 的 FrequencyOptFlatteningMaker](https://github.com/materialsproject/atomate2/blob/main/src/atomate2/qchem/flows/core.py)。
+每个分子目录下的 `neutral.frequencies.json`、`cation.frequencies.json` 或 `anion.frequencies.json` 记录每次尝试的频率、几何、最低虚频方向和所选分支。显式 SCF 态对使用 `state_a` 和 `state_b`，TDA 使用 `RA` 和 `RB`。通过验频的状态为 `verified`，需要复核的状态为 `needs_review`。保留了每个分支各自的轨迹，标准 `.optimized.xyz`（TDA 为 `RA.xyz`、`RB.xyz`）对应最终选中的几何。更改设置时使用新的输出目录。当前实现使用 `src/cube/workflow/minimum_modes.py`，算法借鉴了 [atomate2 的 FrequencyOptFlatteningMaker](https://github.com/materialsproject/atomate2/blob/main/src/atomate2/qchem/flows/core.py)。
 
 ## 导入四个总能量
 
@@ -101,7 +101,7 @@ output = results/imported
 $end
 ```
 
-示例数据列出 F₂ 的中性/阳离子、中性/阴离子两个态对。输入中的 `energy_kind` 为 `total`，单位统一为 `hartree` 或 `eV`。每对提供 `E_A_RA`、`E_B_RA`、`E_B_RB`、`E_A_RB`，顺序由键名指定。结果写入 `results/imported/reorganization.json`。可以记录四点各自的源文件。Wren 计算文件哈希以便复核，原程序的收敛、优化和态身份需要结合原始输出判断。[仓库示例](https://github.com/Tiny-Cube/cube/blob/feat/wren/examples/reorganization/external-points.json)
+示例数据列出 F₂ 的中性/阳离子、中性/阴离子两个态对。输入中的 `energy_kind` 为 `total`，单位统一为 `hartree` 或 `eV`。每对提供 `E_A_RA`、`E_B_RA`、`E_B_RB`、`E_A_RB`，顺序由键名指定。结果写入 `results/imported/reorganization.json`。可以记录四点各自的源文件。Cube 计算文件哈希以便复核，原程序的收敛、优化和态身份需要结合原始输出判断。[仓库示例](https://github.com/Tiny-Cube/cube/blob/feat/wren/examples/reorganization/external-points.json)
 
 ## 垂直梯度法
 
@@ -132,12 +132,12 @@ $$
 
 ```bash
 uv sync --locked --extra workflow
-uv run wren examples/reorganization/singlet.input
-uv run wren examples/reorganization/scf-pair.input
-uv run wren examples/reorganization/external.input
-uv run wren examples/reorganization/vertical-gradient.input
-uv run wren examples/reorganization/linear-response.input
-uv run wren examples/reorganization/separated.input
+uv run cube examples/reorganization/singlet.input
+uv run cube examples/reorganization/scf-pair.input
+uv run cube examples/reorganization/external.input
+uv run cube examples/reorganization/vertical-gradient.input
+uv run cube examples/reorganization/linear-response.input
+uv run cube examples/reorganization/separated.input
 ```
 
 外部四点和两系综能隙分析只依赖 Python 标准库。笛卡尔振动模投影使用 NumPy。激发态 QM/MM 优化、激发态 GPU 解析梯度、可极化或 GDMA 多极嵌入以及双态 Hessian 的 Duschinsky 模式混合还需要独立实现和数值验证。

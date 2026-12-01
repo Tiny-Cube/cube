@@ -4,8 +4,8 @@ from pathlib import Path
 import re
 import unittest
 
-from wren.workflow.calculations import CALCULATIONS, EXTRACTION, FRAGMENT_EXTRACTION
-from wren.workflow.control import ALLOWED
+from cube.workflow.calculations import CALCULATIONS, EXTRACTION, FRAGMENT_EXTRACTION
+from cube.workflow.control import ALLOWED
 
 
 class InputTemplateTest(unittest.TestCase):
@@ -17,7 +17,7 @@ class InputTemplateTest(unittest.TestCase):
                 self.assertTrue(lines[index+1].startswith('# 源码：'), line)
             if not line.startswith('# 源码：'):
                 continue
-            refs = re.findall(r'(src/wren/[\w/]+\.(?:py|cu))(?:::(\w+))?', line)
+            refs = re.findall(r'(src/cube/[\w/]+\.(?:py|cu))(?:::(\w+))?', line)
             self.assertTrue(refs, line)
             for path, name in refs:
                 source = root / path

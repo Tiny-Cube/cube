@@ -5,8 +5,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from wren.workflow.control import load_input
-from wren.workflow.calculations import FRAGMENT_EXTRACTION
+from cube.workflow.control import load_input
+from cube.workflow.calculations import FRAGMENT_EXTRACTION
 
 EXAMPLE = Path(__file__).resolve().parents[1]/'examples/fragments'
 
@@ -21,12 +21,12 @@ class TypedFragmentTests(unittest.TestCase):
         self.settings = dict(self.control.sections[FRAGMENT_EXTRACTION],output=str(self.root/'test.h5'))
 
     def extract(self):
-        from wren.workflow.dimers import extract_dimers_monomers_fragments
+        from cube.workflow.dimers import extract_dimers_monomers_fragments
         return extract_dimers_monomers_fragments(self.settings)
 
     def test_two_frames_and_independent_mm_cutoffs(self):
         import h5py
-        from wren.workflow.hdf_archive import frame_summary, read_frame, read_fragment_frame
+        from cube.workflow.hdf_archive import frame_summary, read_frame, read_fragment_frame
         path = self.extract()
         self.assertEqual(self.control.execution_plan(only=[FRAGMENT_EXTRACTION])['tasks'],[FRAGMENT_EXTRACTION])
         frame = read_frame(path,0)
@@ -118,7 +118,7 @@ class TypedFragmentTests(unittest.TestCase):
     def test_topology_name_matching_and_selectors(self):
         import numpy as np
         from types import SimpleNamespace
-        from wren.workflow.fragments import read_types, bind_types
+        from cube.workflow.fragments import read_types, bind_types
         class Molecule(SimpleNamespace):
             def __len__(self):
                 return len(self.names)

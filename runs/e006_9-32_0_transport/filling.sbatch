@@ -1,5 +1,5 @@
 #!/bin/bash
-#SBATCH --job-name=yy-wren-fill
+#SBATCH --job-name=yy-cube-fill
 #SBATCH --partition=gpu
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=1
@@ -9,4 +9,4 @@
 set -euo pipefail
 cd "$SLURM_SUBMIT_DIR"
 source ./environment.sh
-srun -n1 -c1 "$WREN_PYTHON" -m wren.workflow filling.input --resume
+srun -n1 -c1 "$CUBE_PYTHON" -m cube.workflow filling.input --resume

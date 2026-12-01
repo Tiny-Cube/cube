@@ -7,7 +7,7 @@ class DosSamplingTests(unittest.TestCase):
     def test_preflight_is_json_serializable_and_matches_analysis(self):
         import json
         import numpy as np
-        from wren.dos.sampling import block_curve_statistics, validate_sampling
+        from cube.dos.sampling import block_curve_statistics, validate_sampling
 
         # Unsigned frame indices must not wrap into apparently positive strides.
         with self.assertRaisesRegex(ValueError, 'strictly increasing'):
@@ -20,7 +20,7 @@ class DosSamplingTests(unittest.TestCase):
 
     def test_exact_block_errors_and_excluded_tail(self):
         import numpy as np
-        from wren.dos.sampling import block_curve_statistics
+        from cube.dos.sampling import block_curve_statistics
 
         # At E1 the three complete block means are 1, 4, 7, with sample
         # variance 9. E2 is constant. E3 has means 6, 0, 0 (variance 12).
@@ -41,7 +41,7 @@ class DosSamplingTests(unittest.TestCase):
         self.assertFalse(metadata['material_convergence_verified'])
 
     def test_block_size_one_and_correlated_adjacent_frames(self):
-        from wren.dos.sampling import block_curve_statistics
+        from cube.dos.sampling import block_curve_statistics
 
         curves = [[0], [0], [2], [2]]
         plain = block_curve_statistics(curves, range(4), 1)
@@ -53,7 +53,7 @@ class DosSamplingTests(unittest.TestCase):
         self.assertIsNone(paired['metadata']['sample_spacing_ps'])
 
     def test_reject_unusable_blocks_irregular_frames_and_nonfinite_data(self):
-        from wren.dos.sampling import block_curve_statistics
+        from cube.dos.sampling import block_curve_statistics
 
         data = [[1], [2], [3], [4]]
         for size in (True, 0, -1, 1.5, 3):

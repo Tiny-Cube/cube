@@ -36,9 +36,9 @@ UPS/XPS/IPES 等实验强度还受占据、矩阵元、终态、振动和仪器�
 
 ### 如何数电子添加态、激子态和光学跃迁
 
-对基态 $|0,N\rangle$，向轨道 $p$ 添加一个电子的谱中，每个 $(N+1)$ 本征态 $m$ 在电子能量 $E_m^{N+1}-E_0^N$ 处贡献权重 $|\langle m,N+1|c_p^\dagger|0,N\rangle|^2$。移除谱在 $E_0^N-E_m^{N-1}$ 处取相应的湮灭算符矩阵元平方。对完整轨道与末态求和就得到单粒子谱密度。同一轨道可以分散在多个准粒子峰和卫星峰。Wren 的垂直 ΔSCF 每个加减电子通道保留一个目标总能量差，适用于研究第一添加或移除能量在 MD 样本间的分布。[多体电子与光学激发](https://doi.org/10.1103/RevModPhys.74.601)
+对基态 $|0,N\rangle$，向轨道 $p$ 添加一个电子的谱中，每个 $(N+1)$ 本征态 $m$ 在电子能量 $E_m^{N+1}-E_0^N$ 处贡献权重 $|\langle m,N+1|c_p^\dagger|0,N\rangle|^2$。移除谱在 $E_0^N-E_m^{N-1}$ 处取相应的湮灭算符矩阵元平方。对完整轨道与末态求和就得到单粒子谱密度。同一轨道可以分散在多个准粒子峰和卫星峰。Cube 的垂直 ΔSCF 每个加减电子通道保留一个目标总能量差，适用于研究第一添加或移除能量在 MD 样本间的分布。[多体电子与光学激发](https://doi.org/10.1103/RevModPhys.74.601)
 
-对周期材料，在独立粒子近似下，垂直跃迁的联合态密度按同一 $\mathbf k$ 计算 $\sum_{vc\mathbf k}w_\mathbf{k}\delta(E-\epsilon_{c\mathbf k}+\epsilon_{v\mathbf k})$，这里 $v$ 为已占价带，$c$ 为空导带。光吸收还要按偏振方向的跃迁矩阵元等加权。考虑电子–空穴相互作用时，可由 Bethe–Salpeter 方程得到中性激发能 $\Omega_{S\mathbf Q}$，按给定自旋、全部质心波矢 $\mathbf Q$ 和态 $S$ 求和得到激子 DOS。光学吸收主要采样光子允许的近零动量亮态。对分子聚集体，可以用单激发 Frenkel 模型中的局域激发与激子耦合求谱；需要描述电荷转移激发或振动伴带时，要扩大相应基空间。这些路线供选择物理模型，Wren 的周期 DOS 输出为单粒子轨道谱。[Rohlfing 与 Louie，2000](https://doi.org/10.1103/PhysRevB.62.4927)、[分子 H 聚集体中的多模激子–振动模型](https://doi.org/10.1063/1.3310810)
+对周期材料，在独立粒子近似下，垂直跃迁的联合态密度按同一 $\mathbf k$ 计算 $\sum_{vc\mathbf k}w_\mathbf{k}\delta(E-\epsilon_{c\mathbf k}+\epsilon_{v\mathbf k})$，这里 $v$ 为已占价带，$c$ 为空导带。光吸收还要按偏振方向的跃迁矩阵元等加权。考虑电子–空穴相互作用时，可由 Bethe–Salpeter 方程得到中性激发能 $\Omega_{S\mathbf Q}$，按给定自旋、全部质心波矢 $\mathbf Q$ 和态 $S$ 求和得到激子 DOS。光学吸收主要采样光子允许的近零动量亮态。对分子聚集体，可以用单激发 Frenkel 模型中的局域激发与激子耦合求谱；需要描述电荷转移激发或振动伴带时，要扩大相应基空间。这些路线供选择物理模型，Cube 的周期 DOS 输出为单粒子轨道谱。[Rohlfing 与 Louie，2000](https://doi.org/10.1103/PhysRevB.62.4927)、[分子 H 聚集体中的多模激子–振动模型](https://doi.org/10.1063/1.3310810)
 
 ## 有序晶体：Bloch 能带与布里渊区积分
 
@@ -55,7 +55,7 @@ $$D(E)=g_s\sum_n\sum_{\mathbf{k}}w_{\mathbf{k}}
 能带并进行积分，改善尖锐结构的采样；仍需收敛网格，不能通过极小展宽弥补缺失的 k 点。
 [Blöchl、Jepsen、Andersen，1994](https://doi.org/10.1103/PhysRevB.49.16223)
 
-Wren 在 CPU 或 GPU 上用周期 KRHF/KRKS 自洽求解，再对全网格本征值求和。两端使用同类高斯密度拟合，DFT 还需固定相同的数值积分网格等级。[PySCF 周期 SCF](https://pyscf.org/user/pbc/scf.html)、[GPU4PySCF 1.9.1 的周期 KRKS](https://github.com/pyscf/gpu4pyscf/blob/v1.9.1/gpu4pyscf/pbc/dft/krks.py)、[Sun 等，2017](https://doi.org/10.1063/1.4998644)
+Cube 在 CPU 或 GPU 上用周期 KRHF/KRKS 自洽求解，再对全网格本征值求和。两端使用同类高斯密度拟合，DFT 还需固定相同的数值积分网格等级。[PySCF 周期 SCF](https://pyscf.org/user/pbc/scf.html)、[GPU4PySCF 1.9.1 的周期 KRKS](https://github.com/pyscf/gpu4pyscf/blob/v1.9.1/gpu4pyscf/pbc/dft/krks.py)、[Sun 等，2017](https://doi.org/10.1063/1.4998644)
 
 在闭壳层绝缘体中，对每个采样点分别求最高占据能 $v_k$ 和最低空轨道能 $c_k$。采样带隙为 $\min_k c_k-\max_k v_k$，最小直接间隙为 $\min_k(c_k-v_k)$。当价带顶和导带底位于不同波矢时，两者可以不同。对于同一结构、同一能量参考，两个网格的展宽 DOS 还可用 $\int|D_1-D_2|\,dE/(2N)$ 衡量整体变化，其中 $N$ 是每晶胞纳入的自旋态总数。用两项指标可分别发现带边与全谱中对采样敏感的部分。实际萘晶胞计算见[数值验证](validation.md)。
 
@@ -87,7 +87,7 @@ e^{i\mathbf{k}\cdot\mathbf{R}}.$$
 
 $$HC=SC\varepsilon,\qquad C^\dagger SC=I,$$
 
-Wren 对每个采样波矢分别组装 $H(\mathbf k)$ 和 $S(\mathbf k)$。对归一化片段轨道，
+Cube 对每个采样波矢分别组装 $H(\mathbf k)$ 和 $S(\mathbf k)$。对归一化片段轨道，
 $S_{i0,i0}=1$。定义 $X=S^{-1/2}$，求解 $XHXU=U\varepsilon$，便得到满足原广义本征方程的
 $C=XU$。能量零点平移 $a$ 时应同时执行 $H\mapsto H+aS$。程序检查每个采样点的重叠
 本征值，要求 $s_{\min}>10^{-10}s_{\max}$ 且 $s_{\min}>0$。
@@ -110,7 +110,7 @@ $$EA_i=E_i(N;R_i)-E_i(N+1;R_i).$$
 电子添加代价为 $-EA$。因此空穴 KMC 的能量轴不能不加符号约定直接当作占据电子 DOS。
 垂直与绝热 IP/EA 含有不同的结构弛豫，不能与重组能模型不加区分地混用或重复计入。
 
-对保存在 MD 帧中的坐标 $R_{ti}$，Wren 的 `vertical-dscf` 按上述总能量差计算第一电离和
+对保存在 MD 帧中的坐标 $R_{ti}$，Cube 的 `vertical-dscf` 按上述总能量差计算第一电离和
 第一添加能级。每个分子对这两个分布各贡献一条谱线。独立自洽的三个电荷态允许电子密度松弛，
 核坐标保持一致。对所得能量作构型平均时只计数这两类跃迁，完整多体添加/移除谱还涉及其他
 终态和各跃迁的谱权重。真空阴离子的束缚性需要单独检验，有限基组可将游离电子局限于分子附近。
@@ -118,7 +118,7 @@ $$EA_i=E_i(N;R_i)-E_i(N+1;R_i).$$
 
 冻结点电荷、永久多极、可极化环境、介电连续介质会给出不同的位点能模型。GDMA 提供多极
 数据，但不自动提供极化率或自洽诱导响应。净电荷环境还要明确边界/反离子和长程处理。
-目前 Wren 的 DOS 单体模式未将这些环境接入，现有 QM/MM 能力在其他模块单独维护。
+目前 Cube 的 DOS 单体模式未将这些环境接入，现有 QM/MM 能力在其他模块单独维护。
 
 ## LDOS、PDOS 与局域化
 
@@ -135,28 +135,28 @@ DOS 本身不告诉我们态是否局域。可同时计算归一化正交局域�
 
 $$\mathrm{IPR}_n=\sum_i|C_{in}|^4,$$
 
-Wren 同时报告参与数 $1/\mathrm{IPR}$。均匀分布于 $m$ 个位点时，参与数为 $m$；
+Cube 同时报告参与数 $1/\mathrm{IPR}$。均匀分布于 $m$ 个位点时，参与数为 $m$；
 全部权重集中在一个位点时，参与数为 1。对 Bloch 波使用模型晶胞内归一化的系数时，此量
 只描述该晶胞内部的位点分布。研究无序体系的空间局域化还需对超胞尺寸、边界和无序系综
 作标度分析。[Anderson，1958](https://doi.org/10.1103/PhysRev.109.1492)
 [Murphy、Wortis、Atkinson，2011](https://doi.org/10.1103/PhysRevB.83.184206)
 
 简并能级允许本征矢在子空间内作任意酉旋转。同一个简并子空间，若分别选用两个局域位点
-或其对称/反对称组合为基，单态 IPR 可以从 1 变为 1/2。因此 Wren 对一组 $r>1$ 个未分辨态
+或其对称/反对称组合为基，单态 IPR 可以从 1 变为 1/2。因此 Cube 对一组 $r>1$ 个未分辨态
 只报告归一化投影算符对角元的二阶矩
 
 $$P_{ii}=\sum_{n\in G}|C_{in}|^2,\quad
 q_i=P_{ii}/r,\quad \text{subspace profile IPR}=\sum_i q_i^2.$$
 
 该量在子空间内部旋转下保持不变，表示均匀混合该组态时的位点分布。
-Wren 在紧束缚模式中用 `site-projections=true` 输出上述结果。对于非正交片段或 PySCF
+Cube 在紧束缚模式中用 `site-projections=true` 输出上述结果。对于非正交片段或 PySCF
 原子轨道，令 $U=S^{1/2}C$。Löwdin 权重为 $p_{An}=\sum_{\mu\in A}|U_{\mu n}|^2$，
 每个归一化轨道满足 $\sum_A p_{An}=1$。紧束缚模型按位点分组，PySCF 可按化学元素汇总。
 周期计算在每个波矢使用各自的 $C(\mathbf k)$、$S(\mathbf k)$。元素权重依赖基组和
 投影约定；使用赝势时，积分计数仅覆盖所建模的轨道空间。
 [Löwdin，1950](https://doi.org/10.1063/1.1747632) · [PySCF 周期重叠矩阵](https://pyscf.org/_modules/pyscf/pbc/scf/khf.html#get_ovlp)
 
-无序带尾中还可检查 LDOS 在位点与样本上的分布。在相同能量与展宽下，算术平均 $\langle\rho_i(E)\rangle$ 计数所有态，几何平均 $\exp\langle\ln\rho_i(E)\rangle$ 对典型位点的谱权重更敏感。使用后者需要交代有限能量分辨率、零权重和尺寸极限。Wren 可导出位点投影，并对退简并得到的子空间报告参与数；输运边的位置还需尺寸标度或直接动力学验证。[Dobrosavljević、Pastor 与 Nikolić，2003](https://doi.org/10.1209/epl/i2003-00364-5)
+无序带尾中还可检查 LDOS 在位点与样本上的分布。在相同能量与展宽下，算术平均 $\langle\rho_i(E)\rangle$ 计数所有态，几何平均 $\exp\langle\ln\rho_i(E)\rangle$ 对典型位点的谱权重更敏感。使用后者需要交代有限能量分辨率、零权重和尺寸极限。Cube 可导出位点投影，并对退简并得到的子空间报告参与数；输运边的位置还需尺寸标度或直接动力学验证。[Dobrosavljević、Pastor 与 Nikolić，2003](https://doi.org/10.1209/epl/i2003-00364-5)
 
 ## 大体系的谱算法
 
@@ -172,7 +172,7 @@ $-\operatorname{Im}\operatorname{Tr}(SG)/\pi$；若显式分自旋则分别求�
 [Weiße 等，2006](https://doi.org/10.1103/RevModPhys.78.275)
 ### 随机迹与 Jackson 核
 
-对正交紧束缚模型，Wren 将 $H$ 缩放为 $A=(H-bI)/a$，使能谱位于 $(-1,1)$ 内。
+对正交紧束缚模型，Cube 将 $H$ 缩放为 $A=(H-bI)/a$，使能谱位于 $(-1,1)$ 内。
 对每个分数波矢构造稀疏矩阵，用 $T_0(A)r=r$、$T_1(A)r=Ar$ 和
 $T_{n+1}(A)r=2AT_n(A)r-T_{n-1}(A)r$ 计算矩。含自旋简并度 $g_s$ 的谱矩为
 
@@ -188,7 +188,7 @@ $$D(E)=\frac{\mu_0+2\sum_{n=1}^{M-1}g_n\mu_nT_n(x)}
                 {\pi a\sqrt{1-x^2}},\qquad
 g_n=\frac{(M-n+1)\cos(n\phi)+\sin(n\phi)\cot\phi}{M+1}.$$
 
-Wren 在每个能量箱内解析积分，再除以箱宽得到平均 DOS。增大 $M$ 改变能量分辨率，
+Cube 在每个能量箱内解析积分，再除以箱宽得到平均 DOS。增大 $M$ 改变能量分辨率，
 带中心的特征尺度约为 $\pi a/(M+1)$；增大独立向量数 $R$ 降低随机迹误差，通常约按
 $R^{-1/2}$ 缩减。固定 $M,R$ 后细化输出网格会改善显示和读数，谱核宽度由 $M,a$ 决定。
 对于每行只有少数邻居的矩阵，主要开销是 $O(N_kMR\,\mathrm{nnz})$ 的稀疏矩阵乘向量操作。
@@ -208,7 +208,7 @@ $$\overline D(E)=\sum_t a_tD(E;R_t),\qquad\sum_ta_t=1.$$
 单体轨道分析适合比较“同一近似下构象如何调制能级”；周期/嵌入 Hamiltonian 更适合材料谱。
 聚合物还需验证共轭片段的划分和链内耦合，不能自动假定一个残基等于一个输运位点。
 
-周期谱需要明确能量零点。对 3D 中性晶胞，Wren 可采用 PySCF 的 Hartree 加局域 GTH 离子势的有限零波矢项 $\bar V=\sum_I\alpha_I/\Omega$ 作为内部电子势能参考（原子单位）。$\Omega$ 是该帧的晶胞体积，$\alpha_I$ 由各离子的局域赝势决定。交换关联、非局域投影子和交换算符不在这个局域静电参考中。NPT 轨迹应保留每帧的体积。体相内部对齐、异质界面能带偏移与真空电离能需要不同的信息。绝对能级可用含真空区的相应薄膜计算及势能对齐；带电超胞的补偿背景和镜像相互作用另需处理。逐帧以价带顶归零，仅用于比较谱形和相对带隙。[PySCF 的 G=0 约定](https://pyscf.org/_modules/pyscf/pbc/gto/pseudo/pp.html#get_jvloc_G0)、[Hartwigsen 等，1998](https://doi.org/10.1103/PhysRevB.58.3641)、[Van de Walle 与 Martin，1987](https://doi.org/10.1103/PhysRevB.35.8154)、[Freysoldt 等，2009](https://doi.org/10.1103/PhysRevLett.102.016402)
+周期谱需要明确能量零点。对 3D 中性晶胞，Cube 可采用 PySCF 的 Hartree 加局域 GTH 离子势的有限零波矢项 $\bar V=\sum_I\alpha_I/\Omega$ 作为内部电子势能参考（原子单位）。$\Omega$ 是该帧的晶胞体积，$\alpha_I$ 由各离子的局域赝势决定。交换关联、非局域投影子和交换算符不在这个局域静电参考中。NPT 轨迹应保留每帧的体积。体相内部对齐、异质界面能带偏移与真空电离能需要不同的信息。绝对能级可用含真空区的相应薄膜计算及势能对齐；带电超胞的补偿背景和镜像相互作用另需处理。逐帧以价带顶归零，仅用于比较谱形和相对带隙。[PySCF 的 G=0 约定](https://pyscf.org/_modules/pyscf/pbc/gto/pseudo/pp.html#get_jvloc_G0)、[Hartwigsen 等，1998](https://doi.org/10.1103/PhysRevB.58.3641)、[Van de Walle 与 Martin，1987](https://doi.org/10.1103/PhysRevB.35.8154)、[Freysoldt 等，2009](https://doi.org/10.1103/PhysRevLett.102.016402)
 
 对平衡、同一站点集合的有限采样，定义 $\epsilon_{ti}$。总体方差可精确分解为
 

@@ -1,4 +1,4 @@
-project = 'Wren'
+project = 'Cube'
 from pathlib import Path
 import jieba  # Required: Sphinx otherwise silently omits Chinese search terms.
 author = 'Tiny-Cube'
@@ -7,11 +7,11 @@ release = '0.2.0'
 extensions = ['myst_parser', 'sphinx.ext.mathjax']
 myst_enable_extensions = ['dollarmath', 'colon_fence']
 html_theme = 'furo'
-html_title = 'Wren 文档'
-html_logo = '../../src/wren/assets/wren.svg'
+html_title = 'Cube 文档'
+html_logo = '../../src/cube/assets/cube.svg'
 html_favicon = html_logo
 html_static_path = ['_static']
-html_css_files = ['wren.css']
+html_css_files = ['cube.css']
 language = 'zh_CN'
 html_search_options = {'dict': str(Path(__file__).with_name('search-terms.txt'))}
 exclude_patterns = ['_build']

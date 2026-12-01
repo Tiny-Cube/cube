@@ -9,14 +9,20 @@ import zipfile
 
 def launch(extracted):
     sys.path.insert(0, str(extracted))
-    dist = distribution('wren')
+    dist = distribution('cube')
     if Path(dist.locate_file('')).resolve() != extracted.resolve():
-        raise RuntimeError('imported Wren package metadata outside the staged wheel')
-    for asset in ('wren/assets/wren.svg', 'wren/transport/walk.cu', 'wren/dos/embedding.cu'):
+        raise RuntimeError('imported Cube package metadata outside the staged wheel')
+    for asset in ('cube/assets/cube.svg', 'cube/transport/walk.cu', 'cube/dos/embedding.cu'):
         if not (extracted / asset).is_file():
-            raise RuntimeError(f'missing runtime asset in Wren wheel: {asset}')
-    sys.argv = ['wren', '--help']
-    entry = dist.entry_points.select(group='console_scripts', name='wren')
+            raise RuntimeError(f'missing runtime asset in Cube wheel: {asset}')
+    from cube.models import Edge
+    from wren.models import Edge as LegacyEdge
+    assert LegacyEdge is Edge
+    for suffix in ('', '-xyz', '-transfer', '-dos', '-kmc', '-surface-hopping'):
+        scripts = dist.entry_points.select(group='console_scripts')
+        assert scripts['cube' + suffix].value == scripts['wren' + suffix].value
+    sys.argv = ['cube', '--help']
+    entry = dist.entry_points.select(group='console_scripts', name='cube')
     return next(iter(entry)).load()()
 
 

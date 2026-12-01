@@ -13,8 +13,8 @@ class Pod2Tests(unittest.TestCase):
         from scipy.linalg import eigh
         from pyscf import gto, lib, scf
         from pyscf.data.nist import HARTREE2EV
-        from wren.quantum.checkpoints import calculate_from_checkpoints, save_transfer_checkpoint
-        from wren.quantum.control import load_control
+        from cube.quantum.checkpoints import calculate_from_checkpoints, save_transfer_checkpoint
+        from cube.quantum.control import load_control
 
         # Two H2 groups and an unassigned He atom included in the SCF.
         with TemporaryDirectory() as directory, lib.with_omp_threads(1):

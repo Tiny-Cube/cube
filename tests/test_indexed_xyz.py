@@ -6,8 +6,8 @@ import tempfile
 import unittest
 from zipfile import ZipFile
 
-from wren.quantum.xyz2gjf import main as convert
-from wren.workflow.frame_geometry import main as retrieve
+from cube.quantum.xyz2gjf import main as convert
+from cube.workflow.frame_geometry import main as retrieve
 
 
 class IndexedXYZTests(unittest.TestCase):

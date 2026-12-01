@@ -1,6 +1,6 @@
 # GPU 单载流子 KMC
 
-在 `$kmc` 中设置 `backend = gpu`，Wren 会在 NVIDIA GPU 上同时推进多条独立的单载流子轨迹。
+在 `$kmc` 中设置 `backend = gpu`，Cube 会在 NVIDIA GPU 上同时推进多条独立的单载流子轨迹。
 每条轨迹使用同一静态分子网络中的 Marcus 跃迁速率，分别统计空穴或电子在零场下的位移。
 对多帧 MD 输入，每个结构快照独立计算。位点占据排斥、载流子间作用和随轨迹时间变化的速率
 需要相应的多体或时变模型。
@@ -9,8 +9,8 @@
 
 ```bash
 uv sync --locked --extra transport-cuda13
-uv run --no-sync wren examples/charge-carrier/input-gpu --plan
-uv run --no-sync wren examples/charge-carrier/input-gpu
+uv run --no-sync cube examples/charge-carrier/input-gpu --plan
+uv run --no-sync cube examples/charge-carrier/input-gpu
 ```
 
 示例使用每个晶胞含一个位点的周期链，两个方向的跃迁都保留了晶格位移。`$kmc` 也可读取已有
@@ -65,7 +65,7 @@ CUDA 线程推进一条轨迹，将有共同起点的通道连续存储。轨迹
 事件计数、时间、位移和扩散张量，再通过正常 `$kmc` 入口检查持久化结果与续用。
 
 ```bash
-WREN_TEST_GPU_KMC=1 uv run --no-sync python -m unittest discover -s tests -p 'test_transport_gpu.py' -v
+CUBE_TEST_GPU_KMC=1 uv run --no-sync python -m unittest discover -s tests -p 'test_transport_gpu.py' -v
 ```
 
 示例周期链的解析结果为 $D_{xx}=ka^2$，其中 $k$ 为单方向跃迁率，$a$ 为周期长度。

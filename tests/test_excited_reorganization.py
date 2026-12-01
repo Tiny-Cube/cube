@@ -16,7 +16,7 @@ def singlet_settings(**extra):
 @unittest.skipUnless(find_spec('numpy'), 'requires numpy')
 class SingletSafeguards(unittest.TestCase):
     def test_collapsed_gap_and_root_character_swaps_stop_calculation(self):
-        from wren.workflow.excited_reorganization import _screen_roots
+        from cube.workflow.excited_reorganization import _screen_roots
         for energies, overlaps in (([2., 2.01], None), ([-.02, 2.], None),
                                    ([.01, 2.], None), ([2., 4.], [.02, .99]),
                                    ([2., 4.], [.70, .71])):
@@ -30,7 +30,7 @@ class PhysicalSingletFourPoint(unittest.TestCase):
         import numpy as np
         from pyscf import gto, scf
         from pyscf.data.nist import HARTREE2EV
-        from wren.workflow.excited_reorganization import calculate_excited_reorganization
+        from cube.workflow.excited_reorganization import calculate_excited_reorganization
 
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp)
@@ -64,7 +64,7 @@ class PhysicalSingletFourPoint(unittest.TestCase):
                 calculate_excited_reorganization(xyz, singlet_settings(), output, resume=True)
 
     def test_unsupported_combinations_rejected_before_output(self):
-        from wren.workflow.excited_reorganization import calculate_excited_reorganization
+        from cube.workflow.excited_reorganization import calculate_excited_reorganization
         for overrides in ({'qc-engine': 'gpu-pyscf'}, {'environment': 'qmmm'}, {'auxbasis': 'weigend'}):
             with self.subTest(overrides=overrides), tempfile.TemporaryDirectory() as tmp:
                 out = Path(tmp) / 'rejected'

@@ -9,10 +9,10 @@ import time
 import numpy as np
 import pyscf
 
-from wren.dos.control import normalize
-from wren.dos.core import broaden, bloch_spectra, kmesh
-from wren.dos.runner import run
-from wren.quantum.cli import _write_result
+from cube.dos.control import normalize
+from cube.dos.core import broaden, bloch_spectra, kmesh
+from cube.dos.runner import run
+from cube.quantum.cli import _write_result
 
 
 def main():
@@ -94,7 +94,7 @@ def main():
         _write_result(output, report)
         raise
     _write_result(output, report)
-    print(f'wren: DOS validation {report["status"]}: {output}')
+    print(f'cube: DOS validation {report["status"]}: {output}')
 
 
 if __name__ == '__main__':

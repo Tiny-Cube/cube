@@ -12,7 +12,7 @@ from unittest.mock import patch
 class ClusterExportTests(unittest.TestCase):
     def setUp(self):
         source = Path(__file__).resolve().parents[1]/'scripts/export_qmmm_cluster.py'
-        spec = importlib.util.spec_from_file_location('wren_export_test', source)
+        spec = importlib.util.spec_from_file_location('cube_export_test', source)
         self.exporter = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(self.exporter)
         tmp = tempfile.TemporaryDirectory()
@@ -36,8 +36,8 @@ class ClusterExportTests(unittest.TestCase):
         self.top = (['H','F','Na'], ['h','f','na'], [.2,-.2,1.], [[1],[0],[]])
 
     def test_explicit_bonds_original_ids_cutoff_and_overwrite_refusal(self):
-        from wren.workflow.separated_embedding import read_separated_embedding
-        with patch('wren.workflow.embedding.load_gromacs_environment', return_value=self.frame), \
+        from cube.workflow.separated_embedding import read_separated_embedding
+        with patch('cube.workflow.embedding.load_gromacs_environment', return_value=self.frame), \
              patch.object(self.exporter, '_read_topology', return_value=self.top):
             result = self.exporter.export_cluster(self.path, 1, self.dest)
         self.assertEqual(result['cutoff_angstrom'], 4.)
@@ -55,7 +55,7 @@ class ClusterExportTests(unittest.TestCase):
         self.assertEqual(marker.read_text(), 'preserve')
 
     def test_bond_cut_and_empty_shell_publish_nothing(self):
-        with patch('wren.workflow.embedding.load_gromacs_environment', return_value=self.frame), \
+        with patch('cube.workflow.embedding.load_gromacs_environment', return_value=self.frame), \
              patch.object(self.exporter, '_read_topology', return_value=(*self.top[:3], [[1],[0,2],[1]])):
             with self.assertRaisesRegex(ValueError, 'cuts a TPR bond'):
                 self.exporter.export_cluster(self.path, 1, self.dest)

@@ -1,0 +1,7 @@
+$dos
+do = 1
+mode = electrochemical-capacitance
+input = charging.csv
+reference-volume-angstrom3 = 10000
+output = results/charging
+$end

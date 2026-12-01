@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Compare two completed Wren periodic DOS runs of the same model and k mesh."""
+"""Compare two completed Cube periodic DOS runs of the same model and k mesh."""
 import argparse
 import json
 from pathlib import Path
 
 import numpy as np
 
-from wren.workflow.dimers import file_hash
+from cube.workflow.dimers import file_hash
 
 
 def load(directory):

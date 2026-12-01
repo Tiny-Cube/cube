@@ -6,7 +6,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from wren.workflow.vertical_gradient import read_vertical_gradient
+from cube.workflow.vertical_gradient import read_vertical_gradient
 
 
 EXAMPLE = Path(__file__).resolve().parents[1] / 'examples/reorganization/vg-modes.json'

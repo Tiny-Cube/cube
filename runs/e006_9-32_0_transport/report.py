@@ -4,8 +4,8 @@ import json
 from pathlib import Path
 import h5py
 import numpy as np
-from wren.dos.filling import read_site_energies
-from wren.quantum.cli import _write_result
+from cube.dos.filling import read_site_energies
+from cube.quantum.cli import _write_result
 
 
 def summarize(case):

@@ -11,8 +11,8 @@ class EmbeddedTransferTests(unittest.TestCase):
         import numpy as np
         from pyscf import gto, lib, qmmm, scf
         from pyscf.data.nist import HARTREE2EV
-        from wren.quantum.checkpoints import save_transfer_checkpoint, calculate_from_checkpoints
-        from wren.quantum.control import load_control
+        from cube.quantum.checkpoints import save_transfer_checkpoint, calculate_from_checkpoints
+        from cube.quantum.control import load_control
 
         a = [('H', (0, 0, 0)), ('H', (.74, 0, 0))]
         b = [('H', (.3, 0, 3)), ('H', (1.04, 0, 3))]
@@ -53,7 +53,7 @@ class EmbeddedTransferTests(unittest.TestCase):
             # Simulate the converged last-cycle energy lag; the independently
             # saved Fock and the occupied density are unchanged in this case.
             from pyscf.scf import chkfile
-            from wren.quantum.checkpoints import _load_checkpoint
+            from cube.quantum.checkpoints import _load_checkpoint
             sample = root/'A.chk'
             energies = chkfile.load(str(sample), 'scf/mo_energy')
             for delta, acceptable in ((4e-6, True), (1e-3, False)):

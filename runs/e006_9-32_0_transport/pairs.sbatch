@@ -1,5 +1,5 @@
 #!/bin/bash
-#SBATCH --job-name=yy-wren-pod2
+#SBATCH --job-name=yy-cube-pod2
 #SBATCH --partition=gpu
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
@@ -12,4 +12,4 @@
 set -euo pipefail
 cd "$SLURM_SUBMIT_DIR"
 source ./environment.sh
-srun -n1 -c32 "$WREN_PYTHON" "$WREN_BIND" "$WREN_PYTHON" -m wren.workflow pairs.input --resume
+srun -n1 -c32 "$CUBE_PYTHON" "$CUBE_BIND" "$CUBE_PYTHON" -m cube.workflow pairs.input --resume

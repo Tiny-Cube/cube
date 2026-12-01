@@ -1,9 +1,9 @@
 import math
 import unittest
-from wren import Engine, Event, EventModel, Graph, Edge, PortableRNG, Reaction, ReactionNetwork
-from wren.core import MAX_COUNT
-from wren.io import loads
-from wren.rates import KB, arrhenius, marcus, miller_abrahams
+from cube import Engine, Event, EventModel, Graph, Edge, PortableRNG, Reaction, ReactionNetwork
+from cube.core import MAX_COUNT
+from cube.io import loads
+from cube.rates import KB, arrhenius, marcus, miller_abrahams
 
 
 class Fixed:

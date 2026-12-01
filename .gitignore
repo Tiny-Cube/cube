@@ -15,3 +15,6 @@ examples/surface-hopping/cube-results/
 examples/modules/cube-results/
 examples/charge-carrier/cube-results/
 examples/reorganization/cube-results/
+
+examples/electrochemistry/cube-results/
+examples/electrochemistry/results/

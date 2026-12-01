@@ -12,12 +12,12 @@ except ImportError:
     np = None
 
 if np is not None:
-    from wren.surface_hopping.engine import (
+    from cube.surface_hopping.engine import (
         FSSH, AdiabaticFrame, adiabatic_frame, electronic_step, rescale_momentum, energy_decoherence,
     )
-    from wren.surface_hopping.models import TullyModel, LinearVibronicModel
-from wren.surface_hopping.control import load_control
-from wren.surface_hopping.runner import run_control
+    from cube.surface_hopping.models import TullyModel, LinearVibronicModel
+from cube.surface_hopping.control import load_control
+from cube.surface_hopping.runner import run_control
 
 
 @unittest.skipIf(np is None, 'install the dynamics extra for FSSH physics tests')
@@ -187,8 +187,8 @@ class SurfaceControlTests(unittest.TestCase):
             with self.assertRaises(ValueError):load_control(self.path)
 
     def test_workflow_gating_and_required_dynamics_before_science(self):
-        from wren.workflow.control import load_input
-        from wren.workflow.runner import run_workflow
+        from cube.workflow.control import load_input
+        from cube.workflow.runner import run_workflow
         path=self.root/'input'
         path.write_text('$surface-hopping\ndo=1\n$end\n')
         with self.assertRaisesRegex(ValueError,'requires.*surface-hopping-dynamics'):load_input(path).execution_plan()
@@ -207,8 +207,8 @@ class SurfaceControlTests(unittest.TestCase):
         self.assertEqual(result['status'],'partial')
         self.assertEqual(result['exits']['max_steps'],3)
         with self.assertRaisesRegex(ValueError,'completed'):run_control(self.path,resume=True)
-        from wren.workflow.control import load_input
-        from wren.workflow.runner import run_workflow
+        from cube.workflow.control import load_input
+        from cube.workflow.runner import run_workflow
         path=self.root/'input'
         path.write_text('$surface-hopping\ndo=1\n$end\n$surface-hopping-dynamics\ninput=dynamics.toml\noutput=other\n$end\n')
         with redirect_stdout(io.StringIO()):self.assertEqual(run_workflow(load_input(path)),2)
@@ -216,8 +216,8 @@ class SurfaceControlTests(unittest.TestCase):
         self.assertEqual(report['calculations']['surface-hopping']['status'],'partial')
 
     def test_dynamics_child_runs_independently_and_explicit_disable_is_respected(self):
-        from wren.workflow.control import load_input
-        from wren.workflow.runner import run_workflow
+        from cube.workflow.control import load_input
+        from cube.workflow.runner import run_workflow
         path=self.root/'input'
         path.write_text('$surface-hopping\ndo=0\n$end\n$surface-hopping-dynamics\ndo=1\ninput=dynamics.toml\noutput=independent\n$end\n')
         control=load_input(path)

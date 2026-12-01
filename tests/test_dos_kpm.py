@@ -5,7 +5,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from wren.dos.control import normalize
+from cube.dos.control import normalize
 
 HAVE_SCIPY = importlib.util.find_spec('scipy') is not None
 
@@ -32,7 +32,7 @@ class KernelPolynomialTests(unittest.TestCase):
         import io
         import numpy as np
         from scipy.integrate import quad
-        from wren.workflow.cli import main
+        from cube.workflow.cli import main
         p = self.root/'input'
         p.write_text('$dos\ndo=1\nmode=tight-binding\nsolver=kpm\ninput=network.json\noutput=out\n'
                      'kpm-trace=exact\nkpm-moments=25\nkmesh=3,1,1\nspin-degeneracy=2\npoints=73\n$end\n')
@@ -67,7 +67,7 @@ class KernelPolynomialTests(unittest.TestCase):
 
     def test_seeded_common_probes_errors_and_cropped_window(self):
         import numpy as np
-        from wren.dos.runner import run
+        from cube.dos.runner import run
         s = self.settings(**{'kpm-vectors': 8, 'kpm-seed': 17, 'emin': -.12, 'emax': .3})
         report = run(s)
         out = self.root/'out'
@@ -92,7 +92,7 @@ class KernelPolynomialTests(unittest.TestCase):
             run(s, resume=True)
 
     def test_scaling_and_method_guards(self):
-        from wren.dos.runner import run
+        from cube.dos.runner import run
         for options in ({'kpm-trace': 'exact', 'kpm-seed': 3}, {'sigma': .1}, {'kpm-vectors': 1},
                         {'kpm-moments': 1}, {'site-projections': True}, {'kpm-bounds-ev': [1, -1]},
                         {'solver': 'diagonalization', 'kpm-seed': 1}):

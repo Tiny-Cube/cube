@@ -9,10 +9,10 @@ from pathlib import Path
 
 import numpy as np
 
-from wren.io import load
-from wren.transport.network import build_rates
-from wren.workflow.cli import main
-from wren.workflow.dimers import file_hash
+from cube.io import load
+from cube.transport.network import build_rates
+from cube.workflow.cli import main
+from cube.workflow.dimers import file_hash
 
 
 def archived_network(directory):

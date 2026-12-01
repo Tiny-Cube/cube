@@ -7,15 +7,15 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from wren.dos.control import normalize
-from wren.workflow.dimers import file_hash
+from cube.dos.control import normalize
+from cube.workflow.dimers import file_hash
 
 
 @unittest.skipUnless(importlib.util.find_spec('numpy'), 'NumPy required')
 class AlignmentTests(unittest.TestCase):
     def test_vbm_alignment_preserves_gap_and_rejects_partial_filling(self):
         import numpy as np
-        from wren.dos.alignment import aligned_levels
+        from cube.dos.alignment import aligned_levels
         edges = {'vbm_ev': -2., 'cbm_ev': 1., 'sampled_gap_ev': 3., 'partial_occupation': False}
         frame = {'band_edges': edges}
         settings = {'periodic-reference': 'frame-vbm'}
@@ -28,7 +28,7 @@ class AlignmentTests(unittest.TestCase):
 
     def test_external_reference_gauge_invariance_and_hash_binding(self):
         import numpy as np
-        from wren.dos.alignment import aligned_levels, reference_values
+        from cube.dos.alignment import aligned_levels, reference_values
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             source = root/'frames.json'
@@ -61,7 +61,7 @@ class AlignmentTests(unittest.TestCase):
         from scipy.integrate import quad
         from pyscf.pbc import gto
         from pyscf.data.nist import HARTREE2EV
-        from wren.dos.alignment import mean_local_potential_ev
+        from cube.dos.alignment import mean_local_potential_ev
         for edge in (6., 7.):
             cell = gto.Cell(atom='C 0 0 0; H 2 0 0; H 0 2 0', a=np.eye(3)*edge,
                             basis='gth-szv', pseudo='gth-pbe', unit='Angstrom', verbose=0).build()
@@ -81,7 +81,7 @@ class AlignmentTests(unittest.TestCase):
     @unittest.skipUnless(importlib.util.find_spec('pyscf'), 'periodic PySCF required')
     def test_multiframe_periodic_dos_pdos_blocks_and_raw_spectrum(self):
         import numpy as np
-        from wren.dos.runner import run
+        from cube.dos.runner import run
         template = Path(__file__).resolve().parents[1]/'examples/dos/h2-cell.json'
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

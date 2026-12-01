@@ -9,9 +9,9 @@ import time
 import numpy as np
 import scipy
 
-from wren.dos.control import normalize
-from wren.dos.runner import run
-from wren.workflow.dimers import file_hash
+from cube.dos.control import normalize
+from cube.dos.runner import run
+from cube.workflow.dimers import file_hash
 
 
 def solve(root, label, sites, pairs, controls, backend):
@@ -67,7 +67,7 @@ def lattice_case(root, size, backend):
 
 def convergence_case(root, backend):
     """Separate finite polynomial width from probe noise on one unchanged network."""
-    from wren.dos.kpm import bin_densities
+    from cube.dos.kpm import bin_densities
     sites, pairs = lattice(16)
     h = np.diag(sites)
     for i, j, _, value in pairs:

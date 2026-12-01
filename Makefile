@@ -8,4 +8,4 @@ test: native
 	ctest --test-dir "$(BUILD_DIR)" -C Release --output-on-failure
 package:
 	cmake -S . -B "$(BUILD_DIR)" -DCMAKE_BUILD_TYPE=Release
-	cmake --build "$(BUILD_DIR)" --config Release --target wren_package
+	cmake --build "$(BUILD_DIR)" --config Release --target cube_package

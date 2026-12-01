@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from wren.surface_hopping.control import load_control
+from cube.surface_hopping.control import load_control
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -16,8 +16,8 @@ class CASSCFDynamics(unittest.TestCase):
     def test_raw_signed_coupling_and_state_forces_against_wavefunction_differences(self):
         import numpy as np
         from pyscf import gto
-        from wren.surface_hopping.casscf_input import read_casscf_model
-        from wren.surface_hopping.pyscf_casscf import SACASSCF, wavefunction_overlaps
+        from cube.surface_hopping.casscf_input import read_casscf_model
+        from cube.surface_hopping.pyscf_casscf import SACASSCF, wavefunction_overlaps
 
         settings, q, _, _ = read_casscf_model(EXAMPLE.with_suffix('.json'))
         model = SACASSCF(dict(settings, use_etfs=False))
@@ -50,7 +50,7 @@ class CASSCFDynamics(unittest.TestCase):
 
     def test_native_trajectory_has_qc_evidence_and_no_diabatic_population(self):
         import numpy as np
-        from wren.surface_hopping.runner import run_control
+        from cube.surface_hopping.runner import run_control
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp)
             for ext in ('.toml','.json'):
@@ -76,10 +76,10 @@ class CASSCFDynamics(unittest.TestCase):
     def test_overlapping_roots_fail_with_wrong_tracking_and_with_small_gap(self):
         import numpy as np
         from unittest.mock import patch
-        from wren.surface_hopping.pyscf_casscf import align_roots, SACASSCF, Wavefunctions
-        from wren.surface_hopping.casscf_input import read_casscf_model
+        from cube.surface_hopping.pyscf_casscf import align_roots, SACASSCF, Wavefunctions
+        from cube.surface_hopping.casscf_input import read_casscf_model
         mock = Wavefunctions(None, np.eye(2), [np.array([1]),np.array([1])],0,2,(1,1))
-        with patch('wren.surface_hopping.pyscf_casscf.wavefunction_overlaps', return_value=np.array([[.7,.8],[.8,.7]])):
+        with patch('cube.surface_hopping.pyscf_casscf.wavefunction_overlaps', return_value=np.array([[.7,.8],[.8,.7]])):
             with self.assertRaisesRegex(RuntimeError, 'identity'):
                 align_roots(mock,mock,.6)
         config,q,_,_=read_casscf_model(EXAMPLE.with_suffix('.json'))
@@ -89,9 +89,9 @@ class CASSCFDynamics(unittest.TestCase):
     def test_nonzero_qc_flux_and_downward_hop_conserve_energy_and_momentum(self):
         from unittest.mock import Mock
         import numpy as np
-        from wren.surface_hopping.casscf_input import read_casscf_model
-        from wren.surface_hopping.pyscf_casscf import SACASSCF
-        from wren.surface_hopping.engine import FSSH
+        from cube.surface_hopping.casscf_input import read_casscf_model
+        from cube.surface_hopping.pyscf_casscf import SACASSCF
+        from cube.surface_hopping.engine import FSSH
         config, q, masses, _ = read_casscf_model(EXAMPLE.with_suffix('.json'))
         engine = FSSH(SACASSCF(config), masses, dt=.5)
         start = engine.initialize(q, [0,0,-20,0,0,20], active=1)

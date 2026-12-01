@@ -7,17 +7,17 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from wren.surface_hopping.control import load_control
-from wren.surface_hopping.fragment_sites import read_fragment_model
+from cube.surface_hopping.control import load_control
+from cube.surface_hopping.fragment_sites import read_fragment_model
 
 try:
     import numpy as np
 except ImportError:
     np = None
 if np is not None:
-    from wren.surface_hopping.engine import adiabatic_frame
-    from wren.surface_hopping.models import FragmentSitesModel
-    from wren.surface_hopping.runner import run_control
+    from cube.surface_hopping.engine import adiabatic_frame
+    from cube.surface_hopping.models import FragmentSitesModel
+    from cube.surface_hopping.runner import run_control
 
 EXAMPLE = Path(__file__).resolve().parents[1] / 'examples/surface-hopping/fragment-sites.toml'
 

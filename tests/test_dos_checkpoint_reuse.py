@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from wren.dos.control import normalize
+from cube.dos.control import normalize
 
 
 @unittest.skipUnless(importlib.util.find_spec("pyscf"), "PySCF required")
@@ -33,7 +33,7 @@ class DosCheckpointReuseTest(unittest.TestCase):
         )
 
     def one(self):
-        from wren.workflow.cli import main
+        from cube.workflow.cli import main
 
         self.control.write_text(
             "$one-mol\ndo=1\nxyz=h2.xyz\noutput=custom\n"
@@ -43,8 +43,8 @@ class DosCheckpointReuseTest(unittest.TestCase):
         self.assertEqual(main([str(self.control)]), 0)
 
     def test_combined_custom_output_then_standalone_missing_charge_only(self):
-        from wren.dos.runner import run
-        from wren.workflow.cli import main
+        from cube.dos.runner import run
+        from cube.workflow.cli import main
         import numpy as np
 
         common = "".join(f"{k}={v}\n" for k, v in self.qc.items())
@@ -56,7 +56,7 @@ class DosCheckpointReuseTest(unittest.TestCase):
             + "$end\n"
         )
         with patch(
-            "wren.dos.checkpoint_pool.run_single_point",
+            "cube.dos.checkpoint_pool.run_single_point",
             side_effect=AssertionError("duplicate SCF"),
         ):
             self.assertEqual(main([str(self.control)]), 0)
@@ -90,8 +90,8 @@ class DosCheckpointReuseTest(unittest.TestCase):
         self.assertTrue(run(cfg, resume=True)["reused"])
 
     def test_resume_interrupted_then_replace_missing_local_state(self):
-        from wren.dos.runner import run
-        from wren.workflow.scf import run_single_point
+        from cube.dos.runner import run
+        from cube.workflow.scf import run_single_point
 
         cfg = self.config("vertical-dscf", "partial")
 
@@ -100,7 +100,7 @@ class DosCheckpointReuseTest(unittest.TestCase):
                 raise RuntimeError("simulated interruption")
             return run_single_point(atoms, settings, prefix, **kwargs)
 
-        with patch("wren.dos.checkpoint_pool.run_single_point", side_effect=interrupt):
+        with patch("cube.dos.checkpoint_pool.run_single_point", side_effect=interrupt):
             with self.assertRaisesRegex(RuntimeError, "simulated"):
                 run(cfg)
         recovered = run(cfg, resume=True)
@@ -111,7 +111,7 @@ class DosCheckpointReuseTest(unittest.TestCase):
         )
 
     def test_geometry_parameters_and_corruption_are_misses(self):
-        from wren.dos.runner import run
+        from cube.dos.runner import run
 
         self.one()
         base = {"checkpoint-dirs": "custom"}
@@ -144,7 +144,7 @@ class DosCheckpointReuseTest(unittest.TestCase):
         )
 
     def test_legacy_manifest_default_discovery_and_partial_molecule_coverage(self):
-        from wren.workflow.cli import main
+        from cube.workflow.cli import main
 
         records = [
             dict(

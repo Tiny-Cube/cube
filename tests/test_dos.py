@@ -3,7 +3,7 @@ import importlib.util
 import unittest
 try:
     import numpy as np
-    from wren.dos import broaden, bloch_eigensystems, bloch_spectra, disorder_statistics, kmesh, participation_groups
+    from cube.dos import broaden, bloch_eigensystems, bloch_spectra, disorder_statistics, kmesh, participation_groups
 except ImportError:
     np = None
 
@@ -98,7 +98,7 @@ class DosCoreTests(unittest.TestCase):
 
     def test_element_weights_use_overlap_and_accept_rectangular_orbitals(self):
         from unittest.mock import Mock
-        from wren.dos.core import element_probabilities
+        from cube.dos.core import element_probabilities
         mol = Mock(natm=2)
         mol.nao_nr.return_value = 3
         mol.atom_pure_symbol.side_effect = ['O', 'H']

@@ -30,8 +30,8 @@ uv pip install --python .venv/bin/python "pyscf==2.15.0" "numpy==2.5.4" "scipy==
 
 `vacuum.json`、`sodium.json`、`explicit.json` 是三个模型的实算输出。`validation.json` 记录了独立检查点路径的最大耦合差、AO 算符残差和点电荷下的片段子空间保真度。脚本默认两个前线轨道，非简并的其他分子可以自行选择 `--width 1`。MD 快照有能级交叉时，应按片段轨道成分与跨帧重叠核对所选子空间。
 
-## Wren 两阶段计算
+## Cube 两阶段计算
 
-在 Wren 仓库根目录按教程第 5 页或[工作流说明](../../../docs/pyscf-transfer-workflow.md)运行。配套 `transfer.toml` 的路径相对原示例目录解析。独立脚本和 Wren 都基于 PySCF，数值对照比较耦合奇异值，以排除简并轨道旋转对单个矩阵元的影响。
+在 Cube 仓库根目录按教程第 5 页或[工作流说明](../../../docs/pyscf-transfer-workflow.md)运行。配套 `transfer.toml` 的路径相对原示例目录解析。独立脚本和 Cube 都基于 PySCF，数值对照比较耦合奇异值，以排除简并轨道旋转对单个矩阵元的影响。
 
 把一个额外电子实际加入这个体系后的局域态能量、自旋密度和环到 Na 的耦合见[95 电子捕获算例](capture/README.md)。

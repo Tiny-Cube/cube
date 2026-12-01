@@ -1,7 +1,7 @@
-# Wren：分子材料的电子结构与动力学
+# Cube：分子材料的电子结构与动力学
 
-Wren 从分子动力学结构出发，组织电子结构计算、重组能、载流子 KMC 和表面跳跃。
-软件原名 cube。CMake 统筹多语言编译、测试和安装，Python 包由 uv 构建。主命令为 `wren`。
+Cube 从分子动力学结构出发，组织电子结构计算、重组能、载流子 KMC 和表面跳跃。
+原 Wren 用户可直接使用旧控制文件和几何归档。CMake 统筹多语言编译、测试和安装，Python 包由 uv 构建。主命令为 `cube`。
 
 按输入和研究问题选择计算路线。验证页给出各方法的样本规模、误差与材料适用范围。
 
@@ -27,6 +27,7 @@ validation
 :caption: 理论与引用
 
 charge-carrier-xtp
+field-and-electrolyte
 dos-theory
 references
 ```
@@ -46,9 +47,9 @@ references
 
 ```bash
 uv sync --locked --extra dos --extra dynamics --extra transport
-uv run wren examples/dos/input
-uv run wren examples/charge-carrier/input
-uv run wren examples/surface-hopping/input
+uv run cube examples/dos/input
+uv run cube examples/charge-carrier/input
+uv run cube examples/surface-hopping/input
 ```
 
 理论内容从通用 DOS 定义扩展至有序/无序有机半导体与 MD 采样，具体实现范围以

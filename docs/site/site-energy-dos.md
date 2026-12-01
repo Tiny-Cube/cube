@@ -4,7 +4,7 @@
 
 ## 能量与符号
 
-气相采用各电荷态参考几何上的单点总能量。令 $U_s$ 为中心分子处于态 $s$ 时与环境相关的能量，$\\Delta U_s=U_s-U_0$，每项分为永久静电和诱导两部分。Wren 采用正电离能和正电子亲和能的约定：
+气相采用各电荷态参考几何上的单点总能量。令 $U_s$ 为中心分子处于态 $s$ 时与环境相关的能量，$\\Delta U_s=U_s-U_0$，每项分为永久静电和诱导两部分。Cube 采用正电离能和正电子亲和能的约定：
 
 $$
 IE_i=(E_+-E_0)_{\\rm gas}+\\Delta U_{+,i},\\qquad
@@ -17,7 +17,7 @@ GDMA 从每态 FCHK 的 SCF 密度分配原子电荷、偶极和无迹四极矩�
 
 ## 从三态波函数开始
 
-以下控制文件独立运行。给出已优化的中性单重态和两个离子双重态 FCHK，含极化率、偶极和 SCF 密度；MD 盒来自 Wren HDF5，单位 Å、ps。气相单点默认用 M06-2X/6-311+G(d,p)。GDMA 读取输入 FCHK 的密度，所以应记录生成它们的方法和基组。
+以下控制文件独立运行。给出已优化的中性单重态和两个离子双重态 FCHK，含极化率、偶极和 SCF 密度；MD 盒来自 Cube HDF5，单位 Å、ps。气相单点默认用 M06-2X/6-311+G(d,p)。GDMA 读取输入 FCHK 的密度，所以应记录生成它们的方法和基组。
 
 ```ini
 $dos
@@ -41,8 +41,8 @@ $end
 
 ```bash
 uv sync --locked --extra dos --extra quantum-cuda13
-uv run --no-sync wren input --plan
-uv run --no-sync wren input
+uv run --no-sync cube input --plan
+uv run --no-sync cube input
 ```
 
 GDMA 是独立的本机可执行程序。可将它放入 PATH，也可用 `gdma-executable` 指定完整路径。纯 CPU 时安装 `--extra dos`，设置 `gpu-count = 0` 和 `qc-engine = pyscf`。CPU 极化使用稠密线性求解，内区有 $N$ 个原子时，矩阵为 $3N\\times 3N$；大内区需评估主机内存或单卡显存。
@@ -85,7 +85,7 @@ $end
 | `result.json` | 帧数、样本数、气相基准、逐通道均值/总体标准差/谱边、资源与文件指纹。 |
 | `gdma/`、`gas/`、`polarizability-fit.json`、`sites.npz` | 从头计算额外保留的积分网格、日志、SCF 记录与原子模型，可追查造成位点差异的输入。 |
 
-源码位于 `src/wren/dos/`。从 `control.py` 到 `resources.py` 可追踪控制文件和资源隔离；`site_model.py` 调用 Wren SCF、GDMA 和极化率拟合；`thole.py` 建立局部轴、镜像球及各态多极矩；`site_worker.py` 分发位点，CPU 使用 `thole_cpu.py`，GPU 使用 `thole_gpu.py` 和 `embedding.cu`。`site_dos.py` 汇总全部位点并写图和结果表。
+源码位于 `src/cube/dos/`。从 `control.py` 到 `resources.py` 可追踪控制文件和资源隔离；`site_model.py` 调用 Cube SCF、GDMA 和极化率拟合；`thole.py` 建立局部轴、镜像球及各态多极矩；`site_worker.py` 分发位点，CPU 使用 `thole_cpu.py`，GPU 使用 `thole_gpu.py` 和 `embedding.cu`。`site_dos.py` 汇总全部位点并写图和结果表。
 
 ## 体积 DOS 与电子填充电容
 
@@ -107,4 +107,4 @@ $end
 
 在给定费米能级，$f_i=[1+\exp((E_i-E_F)/k_BT)]^{-1}$。电子数密度为 $n=\sum_i w_i f_i$，填充电容为 $C^*_{\rm fill}=q\sum_i w_i f_i(1-f_i)/(k_BT)$，其中能量用 eV，$q$ 用 C。这一步直接对原始位点求和。与实测栅压电容比较还需描述离子补偿及电势分配。[Friedlein 等，公式（5）](https://doi.org/10.1016/j.orgel.2018.09.010)
 
-`electron-filling.csv` 的四列依次为电子能量或费米能级 (eV)、体积 DOS (cm⁻³ eV⁻¹)、已占据电子数密度 (cm⁻³) 和填充电容 (F cm⁻³)。`electron-filling.png` 绘制 DOS 和电容两幅曲线，`result.json` 中的 `electron_filling` 记录温度、逐帧体积、位点密度、峰值及峰位。实现见 `src/wren/dos/filling.py`。
+`electron-filling.csv` 的四列依次为电子能量或费米能级 (eV)、体积 DOS (cm⁻³ eV⁻¹)、已占据电子数密度 (cm⁻³) 和填充电容 (F cm⁻³)。`electron-filling.png` 绘制 DOS 和电容两幅曲线，`result.json` 中的 `electron_filling` 记录温度、逐帧体积、位点密度、峰值及峰位。实现见 `src/cube/dos/filling.py`。

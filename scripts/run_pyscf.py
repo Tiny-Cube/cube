@@ -12,9 +12,9 @@ import argparse
 from pathlib import Path
 import sys
 
-from wren.quantum.config import SCFConfig
-from wren.quantum.control import validate_output
-from wren.quantum.geometry import read_xyz
+from cube.quantum.config import SCFConfig
+from cube.quantum.control import validate_output
+from cube.quantum.geometry import read_xyz
 
 
 def main(argv=None):
@@ -41,7 +41,7 @@ def main(argv=None):
             raise ValueError('XYZ basenames must be unique because they name the output files')
         environment = None
         if args.mm_charges is not None:
-            from wren.workflow.embedding import read_charges
+            from cube.workflow.embedding import read_charges
             if config.backend != 'cpu':
                 raise ValueError('checkpoint generation with --mm-charges currently supports CPU PySCF')
             environment = read_charges(args.mm_charges)
@@ -50,8 +50,8 @@ def main(argv=None):
         destinations = [[validate_output((args.output_dir.expanduser()/f'{path.stem}{suffix}').resolve(), protected)
                          for suffix in ('.chk', '.log', '.status.json')] for path in sources]
         from pyscf import gto, lib
-        from wren.quantum.checkpoints import save_transfer_checkpoint
-        from wren.quantum.cli import _write_result
+        from cube.quantum.checkpoints import save_transfer_checkpoint
+        from cube.quantum.cli import _write_result
         from dataclasses import asdict
         lib.num_threads(config.threads)
         for source, geometry, (checkpoint, log, status) in zip(sources, atoms, destinations):

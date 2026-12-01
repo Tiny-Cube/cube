@@ -1,7 +1,7 @@
-name: Wren CMake build
+name: Cube CMake build
 on:
   push:
-    branches: [main, feat/wren]
+    branches: [main, feat/cube]
   pull_request:
 jobs:
   build:
@@ -15,8 +15,8 @@ jobs:
           python-version: '3.13'
       - run: uv sync --locked --extra workflow --extra transport --extra dynamics --extra dos
       - run: cmake -S . -B build/cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -DPython3_EXECUTABLE="$PWD/.venv/bin/python"
-      - run: cmake --build build/cmake --parallel 2 --target all wren_benchmarks wren_package
+      - run: cmake --build build/cmake --parallel 2 --target all cube_benchmarks cube_package
       - run: ctest --test-dir build/cmake --output-on-failure
       - run: |
-          cmake --install build/cmake --prefix "$RUNNER_TEMP/wren"
-          "$RUNNER_TEMP/wren/bin/wren" --help
+          cmake --install build/cmake --prefix "$RUNNER_TEMP/cube"
+          "$RUNNER_TEMP/cube/bin/cube" --help

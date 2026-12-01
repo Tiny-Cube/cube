@@ -1,48 +1,48 @@
-![Wren](src/wren/assets/wren.svg)
+![Cube](src/cube/assets/cube.svg)
 
-# Wren — 有机材料的电子结构与输运动力学
+# Cube — 有机材料的电子结构与输运动力学
 
-Wren 集成分支为 `feat/wren`。首次使用可执行：
+Cube 集成分支为 `feat/cube`。首次使用可执行：
 
 ```bash
-git clone --branch feat/wren https://github.com/Tiny-Cube/cube.git wren
-cd wren
+git clone --branch feat/cube https://github.com/Tiny-Cube/cube.git cube
+cd cube
 uv sync --locked --extra dos --extra dynamics --extra workflow --extra transport
 cmake -S . -B build/cmake -DCMAKE_BUILD_TYPE=Release -DPython3_EXECUTABLE="$PWD/.venv/bin/python"
 cmake --build build/cmake --parallel
 ctest --test-dir build/cmake --output-on-failure
-uv run --no-sync wren examples/dos/input
+uv run --no-sync cube examples/dos/input
 ```
 
-Wren 提供四语言通用 KMC、MD 帧提取、CPU/GPU 转移积分、冻结 MM 重组能、独立载流子 GPU KMC 及量化驱动的分子表面跳跃。
+Cube 提供四语言通用 KMC、MD 帧提取、CPU/GPU 转移积分、冻结 MM 重组能、独立载流子 GPU KMC 及量化驱动的分子表面跳跃。
 态密度模块支持 PySCF 单体和周期晶胞的元素投影、垂直电离与电子添加能级分布，以及正交和非正交紧束缚模型。
-独立命令为 `wren-kmc`、`wren-transfer`、`wren-dos` 和 `wren-surface-hopping`。兼容入口可以读取原有 cube 控制文件和科学数据。
+独立命令为 `cube-kmc`、`cube-transfer`、`cube-dos` 和 `cube-surface-hopping`。Python 工作流入口为 `python -m cube`。兼容命令 `wren` 和旧版 Python 导入路径可继续用于已有脚本。
 
-[网页手册](https://wren-manual-tiny-cube.leguan12138.chatgpt.site) · [手册源码](docs/site/index.md) · [DOS 理论](docs/site/dos-theory.md) · [DOS 使用](docs/site/dos-guide.md) · [软件调研与证据](docs/research/README.md) · [输运理论契约](docs/research/transport-theory.md) · [cube 架构与实施路线](docs/plans/2026-11-05-cube-carrier-transport-design.md)
+[旧版本在线手册](https://wren-manual-tiny-cube.leguan12138.chatgpt.site) · [手册源码](docs/site/index.md) · [DOS 理论](docs/site/dos-theory.md) · [DOS 使用](docs/site/dos-guide.md) · [软件调研与证据](docs/research/README.md) · [输运理论契约](docs/research/transport-theory.md) · [cube 架构与实施路线](docs/plans/2026-11-05-cube-carrier-transport-design.md)
 
-## wren input 统一入口
+## cube input 统一入口
 
 仓库根目录的 [input](input) 是统一维护的完整模板，每项参数均有中文注释。复制到算例目录后填写本体系的输入路径。模板预设每隔 20 帧提取一次，主入口的开关控制后续量化和动力学任务。
 
-提供可执行脚本 `wren`，默认读取 `$get_dimers_monomers/$one-mol/$two-mol/$reorganization-energy ... $end` 格式的 `input`。主模板从 GROMACS 的 TPR、GRO 和 XTC 读取拓扑、核对原子顺序并选帧，将完整单体坐标、按 core 距离筛选的 dimer，以及每个单体和 dimer 的 MM 邻居索引写入同一个 HDF5 文件。见 [提取模块手册与 Python API](docs/site/get-dimers-monomers.md) 和 [HDF5 格式](docs/hdf5-geometry.md)。支持 CPU/GPU 单体与 dimer 量化、DIPRO，以及 vacuum / 冻结 MM 静电嵌入四点法。原始数据路径已填入仓库根目录 `input`，可直接先做预检/提取：
+提供可执行脚本 `cube`，默认读取 `$get_dimers_monomers/$one-mol/$two-mol/$reorganization-energy ... $end` 格式的 `input`。主模板从 GROMACS 的 TPR、GRO 和 XTC 读取拓扑、核对原子顺序并选帧，将完整单体坐标、按 core 距离筛选的 dimer，以及每个单体和 dimer 的 MM 邻居索引写入同一个 HDF5 文件。见 [提取模块手册与 Python API](docs/site/get-dimers-monomers.md) 和 [HDF5 格式](docs/hdf5-geometry.md)。支持 CPU/GPU 单体与 dimer 量化、DIPRO，以及 vacuum / 冻结 MM 静电嵌入四点法。原始数据路径已填入仓库根目录 `input`，可直接先做预检/提取：
 
 ```bash
 uv sync --locked --extra workflow
-./wren input --plan
-./wren input --only get_dimers_monomers_fragments
-uv run --locked wren-xyz frame2000.mol8 --root ./mol/step20/geometry.h5 -o mol8.xyz
+./cube input --plan
+./cube input --only get_dimers_monomers_fragments
+uv run --locked cube-xyz frame2000.mol8 --root ./mol/step20/geometry.h5 -o mol8.xyz
 uv run --locked xyz2gjf mol8.xyz mol8.gjf
 ```
 
 [控制文件与所有字段说明](docs/cube-input.md)。实际 anneal_a 最后一帧已提取 100 个完整分子和 550 个 dimer，并与参考脚本逐项一致。`--resume` 复用选定且已实现阶段的一致成功结果；GPU 引擎需要安装 `quantum-cuda13` 可选依赖。
 
-`input` 最前面的 `$charge-carrier/$exciton/$surface-hopping` 是主模块，负责组织完整计算。下层子模块也有 `do`：`1` 独立请求执行，即使所有主模块关闭也有效；`0` 禁用该子模块；省略时由主模块自动调度。同一模块的多个请求只执行一次。本载流子分支已接通静态零场单粒子 Marcus KMC、扩散/迁移率张量和统计诊断；表面跳跃可用 Tully/LVC 模型，也可由 PySCF SA-CASSCF 提供逐步计算的分子能量、梯度和导数耦合。详见[入口路由](docs/cube-input.md#顶层计算入口与模块路由)与[分支开发说明](docs/development-branches.md)。
+`input` 最前面的 `$charge-carrier/$exciton/$surface-hopping` 是主模块，负责组织完整计算。下层子模块也有 `do`：`1` 独立请求执行，即使所有主模块关闭也有效；`0` 禁用该子模块；省略时由主模块自动调度。同一模块的多个请求只执行一次。本载流子分支已接通静态零场及有限场单粒子 Marcus KMC、扩散/迁移率张量和统计诊断；表面跳跃可用 Tully/LVC 模型，也可由 PySCF SA-CASSCF 提供逐步计算的分子能量、梯度和导数耦合。详见[入口路由](docs/cube-input.md#顶层计算入口与模块路由)与[分支开发说明](docs/development-branches.md)。
 
-独立单体示例（所有主模块均为 0，只有 one-mol 为 1）：`uv run --extra quantum wren examples/modules/input`。无需为调用基础功能开启载流子、激子或表面跳跃计算。
+独立单体示例（所有主模块均为 0，只有 one-mol 为 1）：`uv run --extra quantum cube examples/modules/input`。无需为调用基础功能开启载流子、激子或表面跳跃计算。
 
 主模块内可逐项选择 `get_dimers_monomers/one-mol/two-mol/reorganization-energy/kmc=0/1`。子模块本身 do 被注释时由主模块调度；若另设 do=1，仍是独立请求。完整字段和已有量化数据的接法见 [载流子流程](docs/charge-carrier.md)。
 
-无需量化即可运行验证例子：`uv run --extra transport wren examples/charge-carrier/input`。该示例使用合成周期链。[GPU KMC](docs/site/gpu-kmc.md) 支持同一入口、静态材料网络与独立随机轨迹。
+无需量化即可运行验证例子：`uv run --extra transport cube examples/charge-carrier/input`。该示例使用合成周期链。[GPU KMC](docs/site/gpu-kmc.md) 支持同一入口、静态材料网络与独立随机轨迹。
 
 新增 `frame_step` 多帧提取和 `monomers-qmmm-cutoff` 单体环境簇，支持后续量化逐帧调度；真实轨迹 1980/2000 帧及断点续算结果见[多帧提取验证](runs/frame_extraction_2026-11-08/README.md)。
 
@@ -77,14 +77,14 @@ uv run --locked --extra quantum python scripts/calculate_transfer.py examples/qu
 
 ```bash
 uv sync --locked --extra quantum-cuda13
-uv run --locked --extra quantum-cuda13 wren-transfer \
+uv run --locked --extra quantum-cuda13 cube-transfer \
   --fragment-a examples/quantum/ethylene_a.xyz \
   --fragment-b examples/quantum/ethylene_b.xyz \
   --backend gpu --basis def2-svp --xc b3lyp \
   --method dipro --method frozen_density --output build/transfer.json
 ```
 
-CPU 使用 `--extra quantum` 和 `--backend cpu`。材料 KMC 可单独安装 `--extra transport-cuda13`。QM/MM 重组能使用 `wren input`，详见[冻结 MM 控制说明](docs/cube-input.md#冻结-mm-的-qmmm-四点法)。独立转移积分仍使用真空模型。
+CPU 使用 `--extra quantum` 和 `--backend cpu`。材料 KMC 可单独安装 `--extra transport-cuda13`。QM/MM 重组能使用 `cube input`，详见[冻结 MM 控制说明](docs/cube-input.md#冻结-mm-的-qmmm-四点法)。独立转移积分仍使用真空模型。
 
 ## 当前基础：通用 KMC
 
@@ -97,7 +97,7 @@ CPU 使用 `--extra quantum` 和 `--backend cpu`。材料 KMC 可单独安装 `-
 只需要两个方法：
 
 ```python
-from wren import Engine
+from cube import Engine
 
 class Machine:
     def __init__(self):
@@ -132,7 +132,7 @@ ctest --test-dir build/cmake --output-on-failure
 cmake --install build/cmake --prefix "$HOME/.local"
 ```
 
-`build/cmake/bin/` 提供三种原生 CLI 和通用排队示例。Python 包在 `build/cmake/dist/`。`cmake --build build/cmake --target wren_package` 同时生成 wheel 和源码包。其他选项、安装目录和下游 CMake 库接口见[安装手册](docs/site/installation.md)。
+`build/cmake/bin/` 提供三种原生 CLI 和通用排队示例。Python 包在 `build/cmake/dist/`。`cmake --build build/cmake --target cube_package` 同时生成 wheel 和源码包。其他选项、安装目录和下游 CMake 库接口见[安装手册](docs/site/installation.md)。
 
 ## 核心契约
 
@@ -191,3 +191,5 @@ uv run ukmc examples/two_state.kmc 10000 42 10 > build/python.csv
 ## 速度实测
 
 [四语言计算速度报告](runs/performance_2026-11-02/README.md) 分别比较纯计算和含 CSV 输出的端到端耗时，覆盖两态模型、反应网络及真实分子体系。完整测速驱动及复现命令见 [benchmarks](benchmarks/README.md)。
+
+[外场与电解质教程](docs/site/field-and-electrolyte.md)给出漂移迁移率、冻结离子构型的电子填充电容，以及从平衡充电曲线计算通道微分电容的输入和数值算例。

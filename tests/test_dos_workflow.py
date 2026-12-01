@@ -10,13 +10,13 @@ import sys
 import tempfile
 import unittest
 
-from wren.dos.control import normalize
+from cube.dos.control import normalize
 
 
 class DosControlTests(unittest.TestCase):
     def test_mesh_study_requires_progressive_periodic_meshes(self):
         from contextlib import redirect_stderr
-        from wren.dos.cli import main
+        from cube.dos.cli import main
         case = Path(__file__).resolve().parents[1]/'examples/dos/periodic.toml'
         output = io.StringIO()
         with redirect_stdout(output):
@@ -30,7 +30,7 @@ class DosControlTests(unittest.TestCase):
 
     @unittest.skipUnless(importlib.util.find_spec('pyscf'), 'periodic PySCF required')
     def test_unified_periodic_mesh_control_resume(self):
-        from wren.workflow.cli import main
+        from cube.workflow.cli import main
         source = Path(__file__).resolve().parents[1]/'examples/dos/h2-cell.json'
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -52,8 +52,8 @@ class DosControlTests(unittest.TestCase):
     @unittest.skipUnless(importlib.util.find_spec('numpy'), 'DOS math needs NumPy')
     def test_mesh_study_edges_and_full_spectrum_change(self):
         import numpy as np
-        from wren.dos.mesh_study import shape_change
-        from wren.dos.periodic import band_edges
+        from cube.dos.mesh_study import shape_change
+        from cube.dos.periodic import band_edges
         bands = np.array([[-2., 2.], [-1., 3.]])
         occ = np.array([[2., 0.], [2., 0.]])
         edges = band_edges(bands, occ)
@@ -74,7 +74,7 @@ class DosControlTests(unittest.TestCase):
             (root/'h2.xyz').write_text('2\nH2\nH 0 0 0\nH .74 0 0\n')
             (root/'input').write_text('$dos\ndo=1\nxyz=h2.xyz\n$end\n')
             script = '''import sys
-from wren.workflow.cli import main
+from cube.workflow.cli import main
 assert main([sys.argv[1], '--plan']) == 0
 assert all(name not in sys.modules for name in ('numpy','pyscf','cupy','MDAnalysis'))
 '''
@@ -98,9 +98,9 @@ class DosWorkflowTests(unittest.TestCase):
     def test_vertical_dscf_reads_md_frames_keeps_geometry_and_separate_line_densities(self):
         import numpy as np
         from pyscf.data.nist import HARTREE2EV
-        from wren.workflow.dimers import file_hash
-        from wren.dos.runner import run
-        from wren.workflow.cli import main
+        from cube.workflow.dimers import file_hash
+        from cube.dos.runner import run
+        from cube.workflow.cli import main
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             frames = []
@@ -162,8 +162,8 @@ class DosWorkflowTests(unittest.TestCase):
 
     def test_site_projection_control_outputs_and_resume(self):
         import numpy as np
-        from wren.dos.cli import main
-        from wren.dos.runner import run
+        from cube.dos.cli import main
+        from cube.dos.runner import run
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             (root/'model.json').write_text(json.dumps({'schema': 'wren-dos-tb-1',
@@ -200,7 +200,7 @@ class DosWorkflowTests(unittest.TestCase):
                 normalize({'input': 'model.json', 'site-projections': 'true'}, root)
 
     def test_bloch_control_routing_and_output_hash_resume(self):
-        from wren.workflow.cli import main
+        from cube.workflow.cli import main
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             (root/'model.json').write_text(json.dumps({'schema': 'wren-dos-tb-1',
@@ -217,12 +217,12 @@ class DosWorkflowTests(unittest.TestCase):
             report = json.loads((root/'cube-results/workflow.json').read_text())
             self.assertTrue(report['tasks']['dos']['reused'])
             (root/'results/dos.csv').write_text('tampered')
-            from wren.dos.runner import run
+            from cube.dos.runner import run
             with self.assertRaisesRegex(ValueError, 'missing or changed'):
                 run(normalize({'mode': 'tight-binding', 'input': 'model.json', 'output': 'results', 'kmesh': '32,1,1'}, root), resume=True)
 
     def test_raw_network_schema_and_sum_rule(self):
-        from wren.dos.runner import run, _network_terms
+        from cube.dos.runner import run, _network_terms
         network = Path(__file__).resolve().parents[1]/'examples/dos/nonorthogonal-chain.json'
         with tempfile.TemporaryDirectory() as temp:
             settings = normalize({'mode': 'tight-binding', 'input': network, 'output': temp,
@@ -240,7 +240,7 @@ class DosWorkflowTests(unittest.TestCase):
     @unittest.skipUnless(importlib.util.find_spec('pyscf'), 'periodic PySCF required')
     def test_element_resolved_periodic_lih(self):
         import numpy as np
-        from wren.dos.runner import run
+        from cube.dos.runner import run
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             source = root/'cell.json'
@@ -268,8 +268,8 @@ class DosWorkflowTests(unittest.TestCase):
 
     @unittest.skipUnless(importlib.util.find_spec('pyscf'), 'PySCF required')
     def test_real_monomer_multiframe_scf_and_raw_frontier_statistics(self):
-        from wren.workflow.dimers import file_hash
-        from wren.dos.runner import run
+        from cube.workflow.dimers import file_hash
+        from cube.dos.runner import run
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             frames = []

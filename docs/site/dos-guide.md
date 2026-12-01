@@ -16,7 +16,7 @@
 
 ## 复用单体和电荷态检查点
 
-`$one-mol` 与 `$dos` 在同一控制文件中执行时，DOS 自动查找单体步骤生成的检查点。单独运行时也会查找输入帧旁的 `qc/one-mol/` 以及控制目录中的 `cube-results/qc/one-mol/`。单体使用自定义输出目录，或需要其他任务的阳离子、阴离子结果时，添加 `checkpoint-dirs`。每个目录可以包含多帧；Wren 逐个匹配几何与电子态。
+`$one-mol` 与 `$dos` 在同一控制文件中执行时，DOS 自动查找单体步骤生成的检查点。单独运行时也会查找输入帧旁的 `qc/one-mol/` 以及控制目录中的 `cube-results/qc/one-mol/`。单体使用自定义输出目录，或需要其他任务的阳离子、阴离子结果时，添加 `checkpoint-dirs`。每个目录可以包含多帧；Cube 逐个匹配几何与电子态。
 
 ```ini
 $dos
@@ -35,17 +35,17 @@ output = results/vertical-dos
 $end
 ```
 
-保留每一对同前缀的 `.chk` 和 `.status.json`。两者可以一起移动。Wren 核对原子种类和顺序、坐标、总电荷、自旋、真空环境、方法、基组、辅助基组、积分网格、收敛阈值和 SCF 最大迭代数，并验证已收敛记录和检查点 SHA-256。线程数、CPU/GPU、显存或主机内存设置可与原计算不同。普通裸 PySCF 检查点缺少核对全部条件的元数据。独立 DOS 的 `conv-tol` 默认值与单体模块不同，使用同一组显式参数可避免重复计算。
+保留每一对同前缀的 `.chk` 和 `.status.json`。两者可以一起移动。Cube 核对原子种类和顺序、坐标、总电荷、自旋、真空环境、方法、基组、辅助基组、积分网格、收敛阈值和 SCF 最大迭代数，并验证已收敛记录和检查点 SHA-256。线程数、CPU/GPU、显存或主机内存设置可与原计算不同。普通裸 PySCF 检查点缺少核对全部条件的元数据。独立 DOS 的 `conv-tol` 默认值与单体模块不同，使用同一组显式参数可避免重复计算。
 
 `monomer-orbitals` 每个几何只需中性态。`vertical-dscf` 对每个几何分别匹配中性、阳离子和阴离子。有中性和阳离子时只执行阴离子 SCF。`gdma-thole` 的气相参考态也按各自 FCHK 的几何和电荷匹配，GDMA 多极矩与位点极化仍按该模式计算。
 
-第一次导入外部结果直接运行 `wren input`。相同控制的分子 DOS 作业中断后用 `wren input --resume`，完整的分子和电荷态会继续使用。改变分子选择或谱设置时，使用新的 `output` 并将旧目录列入 `checkpoint-dirs`。同一文件系统优先硬链接检查点，跨文件系统复制；DOS 目录保留可单独使用的检查点和状态记录。`result.json` 中 `scf_checkpoints.computed` 与 `scf_checkpoints.reused` 是生成这份谱时计算和复用的次数。
+第一次导入外部结果直接运行 `cube input`。相同控制的分子 DOS 作业中断后用 `cube input --resume`，完整的分子和电荷态会继续使用。改变分子选择或谱设置时，使用新的 `output` 并将旧目录列入 `checkpoint-dirs`。同一文件系统优先硬链接检查点，跨文件系统复制；DOS 目录保留可单独使用的检查点和状态记录。`result.json` 中 `scf_checkpoints.computed` 与 `scf_checkpoints.reused` 是生成这份谱时计算和复用的次数。
 
 ## 独立分子例子
 
 ```bash
-uv run --extra dos wren examples/dos/input
-uv run --extra dos wren-dos examples/dos/monomer.toml
+uv run --extra dos cube examples/dos/input
+uv run --extra dos cube-dos examples/dos/monomer.toml
 ```
 
 第二种使用独立 `[dos]` TOML 控制，与主输入的 `$dos` 字段相同。
@@ -85,7 +85,7 @@ output = "results/dos"
 阳离子和阴离子取双重态。可先执行小分子示例，再将 `xyz` 换为轨迹提取目录的 `input`。
 
 ```bash
-uv run --extra dos wren-dos examples/dos/vertical-dscf.toml
+uv run --extra dos cube-dos examples/dos/vertical-dscf.toml
 ```
 
 ```toml
@@ -114,7 +114,7 @@ $\langle S^2\rangle$（理想双重态为 0.75），并通过增加弥散函数�
 ## 周期 PySCF
 
 ```bash
-uv run --extra dos wren-dos examples/dos/periodic.toml
+uv run --extra dos cube-dos examples/dos/periodic.toml
 ```
 
 完整帧中每个单体的居中坐标加回 `transport_position_angstrom`，重建同一晶胞。
@@ -127,10 +127,10 @@ uv run --extra dos wren-dos examples/dos/periodic.toml
 随附的实验萘晶胞含两个分子，来自 298 K、0.4 GPa 的单晶衍射精修。用同一结构逐步加密三个倒空间方向的采样，可以分别观察总能、带隙和 DOS 形状的变化。[晶体结构与精修条件](https://doi.org/10.1107/S0108768106026814)
 
 ```bash
-uv run --extra dos wren-dos examples/dos/naphthalene-periodic.toml --kmesh-study 1x1x1 2x2x2 3x3x3
+uv run --extra dos cube-dos examples/dos/naphthalene-periodic.toml --kmesh-study 1x1x1 2x2x2 3x3x3
 ```
 
-也可在统一的 `input` 中直接指定网格序列，输入路径相对于控制文件。以下示例在仓库根目录运行 `wren input`。独立 TOML 的 `[dos]` 表接受同一字段，例如 `kmesh-study = ["1x1x1", "2x2x2", "3x3x3"]`。
+也可在统一的 `input` 中直接指定网格序列，输入路径相对于控制文件。以下示例在仓库根目录运行 `cube input`。独立 TOML 的 `[dos]` 表接受同一字段，例如 `kmesh-study = ["1x1x1", "2x2x2", "3x3x3"]`。
 
 ```text
 $dos
@@ -156,7 +156,7 @@ $end
 
 ### 从多个 MD 帧计算周期 DOS
 
-用提取模块生成的 `frames.json` 作为 `input`，各帧保持相同的分子编号、原子种类及顺序。Wren 对完整晶胞逐帧求解，再在共同能量网格上平均。三个方向的 k 网格可先用代表帧收敛。对于中性三维有机晶胞，下面的设置可以直接从坐标和 GTH 赝势计算内部参考。
+用提取模块生成的 `frames.json` 作为 `input`，各帧保持相同的分子编号、原子种类及顺序。Cube 对完整晶胞逐帧求解，再在共同能量网格上平均。三个方向的 k 网格可先用代表帧收敛。对于中性三维有机晶胞，下面的设置可以直接从坐标和 GTH 赝势计算内部参考。
 
 ```text
 $dos
@@ -200,7 +200,7 @@ frame,reference_ev
 已有 DOS 结果时，可直接比较多个块长。将独立 TOML 的 `[dos]` 表中 `output` 指向已完成的计算目录，运行以下命令。
 
 ```bash
-wren-dos dos.toml --block-study 1 2 4
+cube-dos dos.toml --block-study 1 2 4
 ```
 
 `<output>-blocks/block-study.json` 记录每个块长、有效帧数和丢弃尾帧数，`block-2.csv` 等文件列出标准误随能量的变化。过短的块会保留块间相关，过长的块会导致独立统计量太少。应结合更长轨迹、多个独立初态和不同超胞检查有意义能量范围内的稳定性。[Flyvbjerg 与 Petersen，1989](https://doi.org/10.1063/1.457480)
@@ -222,7 +222,7 @@ wren-dos dos.toml --block-study 1 2 4
 已经通过二聚体正交化得到的有效转移积分与原始 $H_{ij}$ 有不同的定义。
 
 ```bash
-uv run --extra dos wren-dos examples/dos/nonorthogonal-chain.toml
+uv run --extra dos cube-dos examples/dos/nonorthogonal-chain.toml
 ```
 
 ### 查看每个位点对能谱的贡献
@@ -231,7 +231,7 @@ uv run --extra dos wren-dos examples/dos/nonorthogonal-chain.toml
 和参与数。示例由两个位点构成模型晶胞，晶胞内和跨晶胞的耦合均为 −0.1 eV。
 
 ```bash
-uv run --extra dos wren-dos examples/dos/projected-chain.toml
+uv run --extra dos cube-dos examples/dos/projected-chain.toml
 ```
 
 | 输出 | 如何读取 |
@@ -251,7 +251,7 @@ uv run --extra dos wren-dos examples/dos/projected-chain.toml
 ### 从 MD 帧查看各元素的贡献
 
 在 `monomer-orbitals` 或 `periodic` 模式加入 `element-projections = true`。
-例如对提取帧中的 1 号分子使用以下控制段，运行 `wren input`。
+例如对提取帧中的 1 号分子使用以下控制段，运行 `cube input`。
 
 ```text
 $dos
@@ -297,8 +297,8 @@ output = dos-kpm
 $end
 ```
 
-运行 `wren input`。仓库另附可直接运行的双位点周期示例
-`uv run --extra dos wren-dos examples/dos/kpm-chain.toml`，使用 `kpm-trace = exact` 对每个基向量求迹。
+运行 `cube input`。仓库另附可直接运行的双位点周期示例
+`uv run --extra dos cube-dos examples/dos/kpm-chain.toml`，使用 `kpm-trace = exact` 对每个基向量求迹。
 稀疏 KPM 输出总 DOS。需要非正交 $S$、单态能量、IPR 或位点投影时，使用默认的 `diagonalization`。
 
 | 参数或文件 | 含义 |
@@ -330,4 +330,4 @@ CPU 使用 SciPy CSR。选择 `dos-backend = gpu` 时，CSR 转入 CuPy，Chebys
 
 ### 用自己的 dimer 结果构建整盒前线谱
 
-以 `e_006_ether_12-17_0` 为例，先选定同一 MD 帧，对全部 100 个单体采用同一基组、泛函、环境和能量参考计算 HOMO/LUMO。从 `monomer-orbitals` 的 `spectra.json` 按分子号生成 `mol,homo_ev,lumo_ev` 表。每个 dimer 还需要两个分子编号、周期镜像和带符号耦合；同一位点在各对中要使用一致的轨道相位。若归档仅有 Marcus 速率或耦合绝对值，含闭合回路的 Hamiltonian 谱通常不唯一。Wren 的整盒示例分别对 HOMO 和 LUMO 求 Bloch 谱，输出原始能级和按分子归一的 DOS；在输入未提供对角能时，仅演示均匀零位点能的耦合展宽。[100 分子样例、生成位点表和复算步骤](https://github.com/Tiny-Cube/cube/tree/feat/wren/runs/wren_effective_dos_2026-11-23)、[有机半导体的片段参数化](https://doi.org/10.1021/ct200388s)
+以 `e_006_ether_12-17_0` 为例，先选定同一 MD 帧，对全部 100 个单体采用同一基组、泛函、环境和能量参考计算 HOMO/LUMO。从 `monomer-orbitals` 的 `spectra.json` 按分子号生成 `mol,homo_ev,lumo_ev` 表。每个 dimer 还需要两个分子编号、周期镜像和带符号耦合；同一位点在各对中要使用一致的轨道相位。若归档仅有 Marcus 速率或耦合绝对值，含闭合回路的 Hamiltonian 谱通常不唯一。Cube 的整盒示例分别对 HOMO 和 LUMO 求 Bloch 谱，输出原始能级和按分子归一的 DOS；在输入未提供对角能时，仅演示均匀零位点能的耦合展宽。[100 分子样例、生成位点表和复算步骤](https://github.com/Tiny-Cube/cube/tree/feat/wren/runs/wren_effective_dos_2026-11-23)、[有机半导体的片段参数化](https://doi.org/10.1021/ct200388s)

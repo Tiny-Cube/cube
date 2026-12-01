@@ -21,8 +21,8 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
 import numpy as np
-from wren import Edge, Engine, Graph, marcus
-from wren.rates import KB, HBAR
+from cube import Edge, Engine, Graph, marcus
+from cube.rates import KB, HBAR
 
 MASSES = {'H': 1.008, 'C': 12.011, 'N': 14.007, 'O': 15.999, 'S': 32.06}
 
@@ -94,7 +94,7 @@ def gjf_coordinates(path):
 
 
 def prepare(source, output, temperature, *, uniform_site_benchmark=False):
-    check(uniform_site_benchmark, 'this symmetric reference benchmark requires explicit --uniform-site-benchmark; use Wren $kmc for material site energies')
+    check(uniform_site_benchmark, 'this symmetric reference benchmark requires explicit --uniform-site-benchmark; use Cube $kmc for material site energies')
     box, core, centers, positions, elements, weights, n_atoms = load_geometry(source)
     table = rows(source/'transfer_integrals.csv')
     validated = {(int(r['mol_i']), int(r['mol_j'])): r for r in rows(source/'momap/transfer_integrals.csv')}
@@ -210,8 +210,8 @@ def save_model(path,n,edges):
 def cross_language(output,carrier,n,edges):
     model_path=output/f'{carrier}.kmc'
     save_model(model_path,n,edges)
-    bin_dir = Path(os.environ.get('WREN_BIN_DIR', ROOT/'build/cmake/bin'))
-    commands={'python':[sys.executable,'-m','wren'],
+    bin_dir = Path(os.environ.get('CUBE_BIN_DIR', ROOT/'build/cmake/bin'))
+    commands={'python':[sys.executable,'-m','cube.cli'],
               'cpp':[str(bin_dir/'ukmc-cpp')], 'rust':[str(bin_dir/'ukmc-rust')],
               'fortran':[str(bin_dir/'ukmc-fortran')]}
     env=dict(os.environ,PYTHONPATH=str(ROOT/'src'))
@@ -352,7 +352,7 @@ def ensemble(output,carrier,n,edges,temperature,trajectories,duration):
                 exact_diffusion_tensor_nm2_s=tensor.tolist(),exact_model_mobility_cm2_Vs=exact_mu,
                 estimated_model_mobility_cm2_Vs=mu_mean,mobility_95ci_cm2_Vs=[mu_mean-1.96*mu_sem,mu_mean+1.96*mu_sem],
                 corrector_residual_nm=residual,sparse_adapter_2000_events_verified=True,
-                sampler='Python standard random.Random; shared stream; wren.Engine',passed=True)
+                sampler='Python standard random.Random; shared stream; cube.Engine',passed=True)
     return result,grid,mean,sem,exact_msd
 
 

@@ -7,15 +7,15 @@
 复制仓库根目录的 `input`，在 `$get_dimers_monomers_fragments` 中填写同一体系的 `tpr`、`gro`、`xtc` 和 `fragment-file`。从第一帧每隔 20 帧取一次，设 `frame = 0`、`frame_step = 20`。按主模板运行时，提取结果写到 `./mol/step20/geometry.h5`。
 
 ```bash
-wren input --plan
-wren input
-wren-xyz frame0.mol1 --root ./mol/step20/geometry.h5 -o mol1.xyz
+cube input --plan
+cube input
+cube-xyz frame0.mol1 --root ./mol/step20/geometry.h5 -o mol1.xyz
 ```
 
-也可以直接读取现成的 GROMACS 材料归档。在本工作区的 Wren 根目录运行以下命令，可取出 `e_006_ether_9-32_0` 第 2000 帧的 1 号分子，共 86 个原子。
+也可以直接读取现成的 GROMACS 材料归档。在本工作区的 Cube 根目录运行以下命令，可取出 `e_006_ether_9-32_0` 第 2000 帧的 1 号分子，共 86 个原子。
 
 ```bash
-wren-xyz frame2000.mol1 --root runs/e006_9-32_0_transport/data/geometry.h5
+cube-xyz frame2000.mol1 --root runs/e006_9-32_0_transport/data/geometry.h5
 ```
 
 完整提取段见[控制文件与 MD 流程](workflow.md)。第 2 节说明 GROMACS 的各输入字段，第 4、5 节用小盒数据演示如何读取归档和环境索引。
@@ -26,16 +26,16 @@ wren-xyz frame2000.mol1 --root runs/e006_9-32_0_transport/data/geometry.h5
 
 ## 1. 用仓库自带的小盒跑通提取
 
-在 **Wren 仓库根目录**执行以下命令。示例包含两帧 LAMMPS 轨迹、两个 HF 分子，分子编号分别为 7 和 19。所有输入文件都已随仓库提供。
+在 **Cube 仓库根目录**执行以下命令。示例包含两帧 LAMMPS 轨迹、两个 HF 分子，分子编号分别为 7 和 19。所有输入文件都已随仓库提供。
 
 ```bash
 uv sync --locked --extra workflow
-uv run --locked --extra workflow wren examples/lammps/input --plan
-uv run --locked --extra workflow wren examples/lammps/input --only get_dimers_monomers --resume
-uv run --locked --extra workflow wren-xyz frame0.mol7 --root build/lammps/mol
+uv run --locked --extra workflow cube examples/lammps/input --plan
+uv run --locked --extra workflow cube examples/lammps/input --only get_dimers_monomers --resume
+uv run --locked --extra workflow cube-xyz frame0.mol7 --root build/lammps/mol
 ```
 
-第三条命令产生 `build/lammps/mol/geometry.wren.h5` 和同目录的 `workflow.json`。第四条把原始帧 0 的分子 7 以两原子的 XYZ 写到标准输出。归档保留原始帧号 0、1，对应 LAMMPS timestep 0、200，时间为 0、0.1 ps。每帧都得到一个 `7_19_img_0_-1_0`。在 2 Å 的 MM 阈值下，分子 19 的这个镜像是分子 7 的 MM 邻居。当两个分子一起作为 QM dimer 时，它们都属于 QM 区，因此这个小盒里的 dimer MM 列表为空。
+第三条命令产生 `build/lammps/mol/geometry.cube.h5` 和同目录的 `workflow.json`。第四条把原始帧 0 的分子 7 以两原子的 XYZ 写到标准输出。归档保留原始帧号 0、1，对应 LAMMPS timestep 0、200，时间为 0、0.1 ps。每帧都得到一个 `7_19_img_0_-1_0`。在 2 Å 的 MM 阈值下，分子 19 的这个镜像是分子 7 的 MM 邻居。当两个分子一起作为 QM dimer 时，它们都属于 QM 区，因此这个小盒里的 dimer MM 列表为空。
 
 ## 2. 控制文件怎样决定读什么、何时执行
 
@@ -70,7 +70,7 @@ $end
 | `dimers_cutoff` | `6` Å | 入选条件为 core 原子之间的最近距离严格小于该值。 |
 | `monomers-qmmm-cutoff` | `12` Å | 入选条件为完整分子之间的最近原子距离严格小于该值。示例显式设为 6 Å。 |
 | `format` | `hdf5` | 一次选择一种输出。正式格式为 `hdf5`，兼容模式为 `xyz`。 |
-| `output` | `mol` | 目录名生成 `目录/geometry.wren.h5`。也可直接写文件名，如 `results/anneal.wren.h5`。 |
+| `output` | `mol` | 目录名生成 `目录/geometry.cube.h5`。也可直接写文件名，如 `results/anneal.wren.h5`。 |
 
 例如一条含 2001 帧的轨迹，`frame = 10`、`frame_step = 10` 会保存原始帧 10、20、…、2000，共 200 帧。若有 46 帧，`frame = 0`、`frame_step = 20` 会保存 0、20、40。旧控制文件的段名 `$get_dimer` 和该段字段 `cutoff` 分别映射到 `$get_dimers_monomers` 和 `dimers_cutoff`。
 
@@ -89,8 +89,8 @@ $end
 |---|---|
 | 单独提取 | 如上例，在子模块中写 `do = 1`。即使所有主模块关闭，也可独立执行。 |
 | 让载流子计算使用提取结果 | 在 `$charge-carrier` 段写 `do = 1` 和 `get_dimers_monomers = 1`，保留提取段及其参数，省略提取段内的 `do`。后续需要几何的子模块可接收本次归档。 |
-| 使用已有的归档 | 在相应量化段（如 `$one-mol`）给出 `input = mol/geometry.wren.h5`。要避免再次提取，移除独立提取请求，同时将活动主模块的提取选择设为 `0`，或使用只含下游任务的控制文件。 |
-| 先看计划，再只运行提取 | `wren input --plan` 查看任务、请求来源及解析后的字段。`wren input --only get_dimers_monomers` 收窄运行范围，仍遵守各段开关。 |
+| 使用已有的归档 | 在相应量化段（如 `$one-mol`）给出 `input = mol/geometry.cube.h5`。要避免再次提取，移除独立提取请求，同时将活动主模块的提取选择设为 `0`，或使用只含下游任务的控制文件。 |
+| 先看计划，再只运行提取 | `cube input --plan` 查看任务、请求来源及解析后的字段。`cube input --only get_dimers_monomers` 收窄运行范围，仍遵守各段开关。 |
 
 多个入口请求同一个提取任务时，调度器只执行一次。只含子模块且省略 `do` 的旧式控制文件沿用已有的自动调度。若主模块显式请求提取，而提取段写了 `do = 0`，完整流程执行前会报告开关冲突。
 
@@ -127,15 +127,15 @@ $end
 
 ## 5. 从 Python 调用
 
-以下示例在安装了 `workflow` 依赖的环境中从 Wren 仓库根目录运行，例如将代码存为脚本后使用 `uv run --locked --extra workflow python 脚本名.py`。第 5.1、5.2 节展示两种调用入口；第 5.3、5.4 节读取第 1 节或第 5.1 节生成的归档。
+以下示例在安装了 `workflow` 依赖的环境中从 Cube 仓库根目录运行，例如将代码存为脚本后使用 `uv run --locked --extra workflow python 脚本名.py`。第 5.1、5.2 节展示两种调用入口；第 5.3、5.4 节读取第 1 节或第 5.1 节生成的归档。
 
 ### 5.1 保留控制文件与工作流报告
 
 ```python
 import json
 from pathlib import Path
-from wren.workflow.control import load_input
-from wren.workflow.runner import run_workflow
+from cube.workflow.control import load_input
+from cube.workflow.runner import run_workflow
 
 control = load_input("examples/lammps/input")
 only = ["get_dimers_monomers"]
@@ -144,7 +144,7 @@ print(plan["tasks"])  # ['get_dimers_monomers']
 
 status = run_workflow(control, only=only, resume=True)
 if status != 0:
-    raise RuntimeError(f"Wren 工作流返回 {status}")
+    raise RuntimeError(f"Cube 工作流返回 {status}")
 
 report = json.loads(Path("build/lammps/mol/workflow.json").read_text())
 task = report["tasks"]["get_dimers_monomers"]
@@ -157,8 +157,8 @@ print(task["archive"], task["frame_count"])
 
 ```python
 from pathlib import Path
-from wren.workflow.dimers import extract_dimers_monomers
-from wren.workflow.hdf_archive import frame_summary
+from cube.workflow.dimers import extract_dimers_monomers
+from cube.workflow.hdf_archive import frame_summary
 
 source = Path("examples/lammps").resolve()
 settings = {
@@ -188,10 +188,10 @@ for row in frame_summary(archive):
 
 ```python
 from pathlib import Path
-from wren.workflow.frame_geometry import indexed_xyz, pair_geometry
-from wren.workflow.hdf_archive import monomer_xyz, read_frame
+from cube.workflow.frame_geometry import indexed_xyz, pair_geometry
+from cube.workflow.hdf_archive import monomer_xyz, read_frame
 
-archive = Path("build/lammps/mol/geometry.wren.h5")
+archive = Path("build/lammps/mol/geometry.cube.h5")
 xyz = monomer_xyz(archive, frame=0, molecule=7)
 assert xyz == indexed_xyz(archive, "frame0.mol7")
 print(xyz)  # 完整 XYZ 文本，可用 Path(...).write_text(xyz) 导出
@@ -238,7 +238,7 @@ def mm_members(h, frame_id, qm_ids, b_image=(0, 0, 0)):
             for m, image, d in zip(table["mm_mol_id"][a:b], table["mm_image"][a:b],
                                    table["mm_min_angstrom"][a:b], strict=True)]
 
-with h5py.File("build/lammps/mol/geometry.wren.h5", "r") as h:
+with h5py.File("build/lammps/mol/geometry.cube.h5", "r") as h:
     neighbors = mm_members(h, 0, (7,))
     print(neighbors)  # [(19, (0, -1, 0), 1.38293...)]
     print(mm_members(h, 0, (7, 19), (0, -1, 0)))  # []
@@ -267,27 +267,27 @@ with h5py.File("mol/anneal.wren.h5", "r") as h:
 
 | 用途 | 提供给下游的输入 | 怎样取得 |
 |---|---|---|
-| Wren 单体及 dimer 量化 | 单体的元素和坐标，或按 A/B 顺序组装的周期 dimer | 在 `$one-mol` 或 `$two-mol` 中填 `input = mol/geometry.wren.h5`，工作流遍历归档中的帧。提取本身只准备几何，轨道、检查点和转移积分由量化模块生成。 |
-| 外部单体程序 | 标准单体 XYZ；Gaussian 气相单点的 GJF | 例如 `wren-xyz frame0.mol7 --root build/lammps/mol -o mol7.xyz`，再运行 `xyz2gjf mol7.xyz mol7.gjf`。也可用 `xyz2gjf frame0.mol7 mol7.gjf --root build/lammps/mol` 直接转换。 |
+| Cube 单体及 dimer 量化 | 单体的元素和坐标，或按 A/B 顺序组装的周期 dimer | 在 `$one-mol` 或 `$two-mol` 中填 `input = mol/geometry.cube.h5`，工作流遍历归档中的帧。提取本身只准备几何，轨道、检查点和转移积分由量化模块生成。 |
+| 外部单体程序 | 标准单体 XYZ；Gaussian 气相单点的 GJF | 例如 `cube-xyz frame0.mol7 --root build/lammps/mol -o mol7.xyz`，再运行 `xyz2gjf mol7.xyz mol7.gjf`。也可用 `xyz2gjf frame0.mol7 mol7.gjf --root build/lammps/mol` 直接转换。 |
 | 冻结环境的重组能 | 中央 QM 分子、完整 MM 分子镜像、原子电荷；采用原力场 LJ 时还需要力场数据 | `$reorganization-energy` 可指定归档为 `input`。现有 `mm-source = manifest` 路线会核验并重读原 MD 来源；`mm-vdw = tpr` 所需的原子对 LJ 参数来自原始 GROMACS TPR。HDF5 中的电荷和键不足以还原整套 LJ 参数。 |
 | 外部 QM/MM 程序 | `coordinates.extxyz`（含 QM/MM 标签和冻结信息）、`topology.json`、`export.json`；启用 LJ 时另有 `forcefield.json` | 对 GROMACS 单体簇，可从仓库根目录运行 `python scripts/export_qmmm_cluster.py mol/anneal.wren.h5 --frame 2000 --molecule 1 --cutoff 6 --output exported-mol1`。输出目录须为新目录；加 `--lj` 可导出 LJ 参数，需要原 TPR 及可用的 `gmx`。 |
-| cube-view 可视化 | 同一份 `.wren.h5` | 在 cube-view 仓库中运行 `uv run --locked --extra hdf5 cube-view /绝对路径/geometry.wren.h5`。选择帧、monomer 或 dimer，按阈值显示邻居。显示阈值在归档 MM 阈值内时读索引，超过时用本帧坐标重新搜索。 |
+| cube-view 可视化 | 同一份 `.wren.h5` | 在 cube-view 仓库中运行 `uv run --locked --extra hdf5 cube-view /绝对路径/geometry.cube.h5`。选择帧、monomer 或 dimer，按阈值显示邻居。显示阈值在归档 MM 阈值内时读索引，超过时用本帧坐标重新搜索。 |
 
 如需旧版输出布局，显式使用 `format = xyz`。每帧子目录含 `monomers.zip`、`dimers.csv`、`clusters.csv` 和 `manifest.json`；多帧另写 `frames.json`。`clusters.csv` 是旧格式的历史文件名，正式 HDF5 使用 `neighbors/monomer`。
 
 ## 7. 源码路径与实现顺序
 
-下表中的路径均相对于 Wren 仓库根目录，链接指向本文对应的实现。顺着前五行阅读，可从命令入口追到 HDF5 的实际写入位置。
+下表中的路径均相对于 Cube 仓库根目录，链接指向本文对应的实现。顺着前五行阅读，可从命令入口追到 HDF5 的实际写入位置。
 
 | 源码位置 | 入口与职责 |
 |---|---|
-| [src/wren/workflow/cli.py](https://github.com/Tiny-Cube/cube/blob/6b26a9801ad1c620163254463b7da77d971b84af/src/wren/workflow/cli.py) | `main()` 接受 `input`、`--plan`、`--only`、`--resume`，调用控制解析与运行器。 |
-| [src/wren/workflow/control.py](https://github.com/Tiny-Cube/cube/blob/6b26a9801ad1c620163254463b7da77d971b84af/src/wren/workflow/control.py) / [calculations.py](https://github.com/Tiny-Cube/cube/blob/6b26a9801ad1c620163254463b7da77d971b84af/src/wren/workflow/calculations.py) | `load_input()` 解析段、检查文件并将字段转成数值或绝对路径。`route_sections()` 汇合主模块与独立子模块请求，`WorkflowInput.execution_plan()` 检查依赖和显式开关冲突。 |
-| [src/wren/workflow/runner.py](https://github.com/Tiny-Cube/cube/blob/6b26a9801ad1c620163254463b7da77d971b84af/src/wren/workflow/runner.py) | `run_workflow()` 发起提取并写报告。`_dataset_sources()` 将同一 HDF5 展开为带原始帧号的引用，供后续任务逐帧读取。 |
-| [src/wren/workflow/dimers.py](https://github.com/Tiny-Cube/cube/blob/6b26a9801ad1c620163254463b7da77d971b84af/src/wren/workflow/dimers.py) / [lammps.py](https://github.com/Tiny-Cube/cube/blob/6b26a9801ad1c620163254463b7da77d971b84af/src/wren/workflow/lammps.py) | `extract_dimers_monomers()` 计算输入哈希并按格式分派。`_trajectory()` 为两种 MD 来源提供共同读取接口；`LammpsTrajectory` 索引文本 dump 的帧位置。`contact_images()`、`_mm_shells()`、`dimer_shell()` 分别处理周期接触、单体环境、dimer 环境合并。 |
-| [src/wren/workflow/hdf_archive.py](https://github.com/Tiny-Cube/cube/blob/6b26a9801ad1c620163254463b7da77d971b84af/src/wren/workflow/hdf_archive.py) | `write_archive()` 逐帧处理。首个选中帧建立公共拓扑、坐标数组和两张邻居表；`_write_frame()` 写坐标与接触，`_write_rows()` 追加绝对偏移及 MM 成员。读端提供 `frame_summary()`、`monomer_xyz()`、`read_frame()`。 |
-| [src/wren/workflow/frame_geometry.py](https://github.com/Tiny-Cube/cube/blob/6b26a9801ad1c620163254463b7da77d971b84af/src/wren/workflow/frame_geometry.py) | `indexed_xyz()` 根据 `frameX.molY` 取单体；`load_frame()` 统一读取 HDF5 和旧清单；`pair_geometry()` 重建两分子几何。 |
-| [src/wren/workflow/embedding.py](https://github.com/Tiny-Cube/cube/blob/6b26a9801ad1c620163254463b7da77d971b84af/src/wren/workflow/embedding.py) / [scripts/export_qmmm_cluster.py](https://github.com/Tiny-Cube/cube/blob/6b26a9801ad1c620163254463b7da77d971b84af/scripts/export_qmmm_cluster.py) | 由原始轨迹和拓扑构造冻结环境，或导出外部程序可读的分区坐标、拓扑和可选力场文件。 |
+| [src/cube/workflow/cli.py](https://github.com/Tiny-Cube/cube/blob/feat/cube/src/cube/workflow/cli.py) | `main()` 接受 `input`、`--plan`、`--only`、`--resume`，调用控制解析与运行器。 |
+| [src/cube/workflow/control.py](https://github.com/Tiny-Cube/cube/blob/feat/cube/src/cube/workflow/control.py) / [calculations.py](https://github.com/Tiny-Cube/cube/blob/feat/cube/src/cube/workflow/calculations.py) | `load_input()` 解析段、检查文件并将字段转成数值或绝对路径。`route_sections()` 汇合主模块与独立子模块请求，`WorkflowInput.execution_plan()` 检查依赖和显式开关冲突。 |
+| [src/cube/workflow/runner.py](https://github.com/Tiny-Cube/cube/blob/feat/cube/src/cube/workflow/runner.py) | `run_workflow()` 发起提取并写报告。`_dataset_sources()` 将同一 HDF5 展开为带原始帧号的引用，供后续任务逐帧读取。 |
+| [src/cube/workflow/dimers.py](https://github.com/Tiny-Cube/cube/blob/feat/cube/src/cube/workflow/dimers.py) / [lammps.py](https://github.com/Tiny-Cube/cube/blob/feat/cube/src/cube/workflow/lammps.py) | `extract_dimers_monomers()` 计算输入哈希并按格式分派。`_trajectory()` 为两种 MD 来源提供共同读取接口；`LammpsTrajectory` 索引文本 dump 的帧位置。`contact_images()`、`_mm_shells()`、`dimer_shell()` 分别处理周期接触、单体环境、dimer 环境合并。 |
+| [src/cube/workflow/hdf_archive.py](https://github.com/Tiny-Cube/cube/blob/feat/cube/src/cube/workflow/hdf_archive.py) | `write_archive()` 逐帧处理。首个选中帧建立公共拓扑、坐标数组和两张邻居表；`_write_frame()` 写坐标与接触，`_write_rows()` 追加绝对偏移及 MM 成员。读端提供 `frame_summary()`、`monomer_xyz()`、`read_frame()`。 |
+| [src/cube/workflow/frame_geometry.py](https://github.com/Tiny-Cube/cube/blob/feat/cube/src/cube/workflow/frame_geometry.py) | `indexed_xyz()` 根据 `frameX.molY` 取单体；`load_frame()` 统一读取 HDF5 和旧清单；`pair_geometry()` 重建两分子几何。 |
+| [src/cube/workflow/embedding.py](https://github.com/Tiny-Cube/cube/blob/feat/cube/src/cube/workflow/embedding.py) / [scripts/export_qmmm_cluster.py](https://github.com/Tiny-Cube/cube/blob/6b26a9801ad1c620163254463b7da77d971b84af/scripts/export_qmmm_cluster.py) | 由原始轨迹和拓扑构造冻结环境，或导出外部程序可读的分区坐标、拓扑和可选力场文件。 |
 | [tests/test_hdf_archive.py](https://github.com/Tiny-Cube/cube/blob/6b26a9801ad1c620163254463b7da77d971b84af/tests/test_hdf_archive.py) / [tests/test_lammps_extraction.py](https://github.com/Tiny-Cube/cube/blob/6b26a9801ad1c620163254463b7da77d971b84af/tests/test_lammps_extraction.py) | 用三斜盒和不连续的分子编号核对周期镜像和距离，并覆盖空环境、多帧、归档复用与错误输入。 |
 
 **重复运行。** 首次运行逐帧写临时文件，计算并保存内容校验值，关闭完整归档后才发布到目标路径。目标已存在时，普通运行报错；`--resume` 或 API 的 `resume=True` 校验输入、选帧、格式与内容后复用完整产物。调整 core、阈值或选帧时，为新归档指定新的 `output`。中断后重新运行会从头构建尚未发布的归档。

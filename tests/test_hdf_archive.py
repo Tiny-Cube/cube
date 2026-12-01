@@ -6,9 +6,9 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from wren.workflow.control import load_input
-from wren.workflow.frame_geometry import indexed_xyz, load_frame
-from wren.workflow.runner import _dataset_sources
+from cube.workflow.control import load_input
+from cube.workflow.frame_geometry import indexed_xyz, load_frame
+from cube.workflow.runner import _dataset_sources
 
 EXAMPLE = Path(__file__).resolve().parents[1] / 'examples/lammps/input'
 
@@ -25,10 +25,10 @@ class ArchiveTests(unittest.TestCase):
     def test_indices_and_distances_match_exhaustive_periodic_search(self):
         import h5py
         import numpy as np
-        from wren.workflow.dimers import extract_dimers_monomers
+        from cube.workflow.dimers import extract_dimers_monomers
         self.settings['monomers-qmmm-cutoff'] = 11.
         path = extract_dimers_monomers(self.settings)
-        self.assertEqual(path, self.output/'geometry.wren.h5')
+        self.assertEqual(path, self.output/'geometry.cube.h5')
         sources = _dataset_sources({'input': str(path)}, None)
         self.assertEqual([load_frame(s)['lammps_timestep'] for s in sources], [0,200])
         with self.assertRaisesRegex(ValueError, 'choose a frame'):
@@ -79,8 +79,8 @@ class ArchiveTests(unittest.TestCase):
     @unittest.skipUnless(importlib.util.find_spec('pyscf'), 'requires PySCF')
     def test_two_mol_uses_common_periodic_pair_field(self):
         import json
-        from wren.workflow.dimers import extract_dimers_monomers
-        from wren.workflow.runner import run_workflow
+        from cube.workflow.dimers import extract_dimers_monomers
+        from cube.workflow.runner import run_workflow
         self.settings.update(frame=-1, **{'monomers-qmmm-cutoff':11.})
         archive = extract_dimers_monomers(self.settings)
         control = self.output/'pair.input'
@@ -99,10 +99,10 @@ class ArchiveTests(unittest.TestCase):
     def test_monomer_environment_and_dimer_only_pod2(self):
         import json
         import numpy as np
-        from wren.workflow.dimers import extract_dimers_monomers
-        from wren.workflow.runner import run_workflow
-        from wren.dos.checkpoint_pool import _record_key
-        from wren.workflow.embedding import archived_monomer_field
+        from cube.workflow.dimers import extract_dimers_monomers
+        from cube.workflow.runner import run_workflow
+        from cube.dos.checkpoint_pool import _record_key
+        from cube.workflow.embedding import archived_monomer_field
 
         self.settings.update(frame=-1, **{'monomers-qmmm-cutoff':11.})
         archive = extract_dimers_monomers(self.settings)
@@ -128,9 +128,9 @@ class ArchiveTests(unittest.TestCase):
 
     def test_empty_tables_and_atomic_failure(self):
         import h5py
-        from wren.workflow.dimers import extract_dimers_monomers
+        from cube.workflow.dimers import extract_dimers_monomers
         self.settings.update(dimers_cutoff=.01, **{'monomers-qmmm-cutoff':.01})
-        with patch('wren.workflow.hdf_archive._write_frame', side_effect=ValueError('interrupted')):
+        with patch('cube.workflow.hdf_archive._write_frame', side_effect=ValueError('interrupted')):
             with self.assertRaisesRegex(ValueError,'interrupted'):
                 extract_dimers_monomers(self.settings)
         self.assertEqual(list(self.output.iterdir()), [])

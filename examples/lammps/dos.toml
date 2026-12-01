@@ -1,6 +1,6 @@
 [dos]
 mode = "monomer-orbitals"
-input = "../../build/lammps/mol/geometry.wren.h5"
+input = "../../build/lammps/mol/geometry.cube.h5"
 output = "../../build/lammps/dos"
 qc-engine = "pyscf"
 method = "hf"

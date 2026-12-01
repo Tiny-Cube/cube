@@ -28,7 +28,7 @@ def settings(**overrides):
 
 def check_walk(case, cfg, edges, pi):
     import numpy as np
-    from wren.transport import gpu, simulation
+    from cube.transport import gpu, simulation
     with redirect_stdout(io.StringIO()):
         cpu = simulation.simulate(len(pi), edges, pi, cfg, 'hole')
         candidate = gpu.simulate(len(pi), edges, pi, cfg, 'hole')
@@ -48,7 +48,7 @@ def check_walk(case, cfg, edges, pi):
 
 
 def mixed_channels():
-    from wren.models import Edge
+    from cube.models import Edge
     return [Edge(0, 1, 2., (1., 2., 0.)), Edge(0, 0, 0., (99., 0., 0.)),
             Edge(0, 1, 2.5, (-1., 0., 1.)), Edge(1, 0, 3., (-1., -2., 0.)),
             Edge(1, 0, 1., (1., 0., -1.)), Edge(0, 0, 1., (3., 0., -2.))]
@@ -57,13 +57,13 @@ def mixed_channels():
 @unittest.skipUnless(HAVE_NUMPY, 'requires NumPy')
 class DeviceSelectionTests(unittest.TestCase):
     def test_missing_cupy_never_runs_python_as_gpu(self):
-        from wren.transport.config import normalize
-        from wren.transport.runner import run_network
+        from cube.transport.config import normalize
+        from cube.transport.runner import run_network
         data = json.loads((ROOT/'examples/charge-carrier/chain.json').read_text())
         with tempfile.TemporaryDirectory() as temp:
             p = Path(temp)
             cfg = normalize({'backend': 'gpu'}, p)
-            with patch.dict(sys.modules, {'cupy': None}), patch('wren.transport.simulation.simulate') as cpu:
+            with patch.dict(sys.modules, {'cupy': None}), patch('cube.transport.simulation.simulate') as cpu:
                 with self.assertRaisesRegex(RuntimeError, 'transport-cuda13'):
                     run_network(data, cfg, p/'test', {})
                 cpu.assert_not_called()
@@ -76,7 +76,7 @@ class NativeKernelOracleTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         import numpy as np
-        from wren.transport.gpu import KERNEL
+        from cube.transport.gpu import KERNEL
         temp = tempfile.TemporaryDirectory()
         cls.addClassCleanup(temp.cleanup)
         libpath = Path(temp.name)/'walk.so'
@@ -119,7 +119,7 @@ extern "C" void mt_draws(unsigned int* words, double* out, int n) {
 
     def test_mixed_edges_absorption_event_cap_and_trace_indices(self):
         import numpy as np
-        from wren.models import Edge
+        from cube.models import Edge
         with patch.dict(sys.modules, {'cupy': self.array_api}):
             result = check_walk(self, settings(), mixed_channels(), [.3, .7])
             self.assertGreater(min(result[3]), 312)
@@ -132,8 +132,8 @@ extern "C" void mt_draws(unsigned int* words, double* out, int n) {
 
     def test_exact_observation_and_end_times_and_multiple_batches(self):
         import numpy as np
-        from wren.models import Edge
-        from wren.transport.simulation import IndependentRNG, trajectory_seed
+        from cube.models import Edge
+        from cube.transport.simulation import IndependentRNG, trajectory_seed
         edge = Edge(0, 0, 1., (1., 0., 0.))
         t = -math.log(IndependentRNG(trajectory_seed(123459, 'hole', 0, 'events')).uniform())
         with patch.dict(sys.modules, {'cupy': self.array_api}):
@@ -142,17 +142,17 @@ extern "C" void mt_draws(unsigned int* words, double* out, int n) {
             np.testing.assert_array_equal(r[1][0,:,0], [0., 0., 0., 0., 1.])
             r = check_walk(self, settings(duration=4*t, samples=5, trajectories=1), [edge], [1.])
             self.assertEqual(r[1][0,1,0], 1.)
-            with patch('wren.transport.gpu.MAX_BATCH_TRAJECTORIES', 3):
+            with patch('cube.transport.gpu.MAX_BATCH_TRAJECTORIES', 3):
                 check_walk(self, settings(duration=.2, samples=5, trajectories=10,
                                           **{'trace-trajectories': 5}), mixed_channels(), [.3, .7])
 
 
-@unittest.skipUnless(HAVE_NUMPY and os.environ.get('WREN_TEST_GPU_KMC') == '1', 'explicit CUDA hardware test')
+@unittest.skipUnless(HAVE_NUMPY and os.environ.get('CUBE_TEST_GPU_KMC') == '1', 'explicit CUDA hardware test')
 class ActualGpuTests(unittest.TestCase):
     def test_device_walk_and_public_workflow(self):
         import numpy as np
-        from wren.transport.gpu import device_info
-        from wren.workflow.cli import main
+        from cube.transport.gpu import device_info
+        from cube.workflow.cli import main
         print('KMC device', json.dumps(device_info(), sort_keys=True))
         check_walk(self, settings(), mixed_channels(), [.3, .7])
         check_walk(self, settings(**{'max-events': 1}), mixed_channels(), [.3, .7])

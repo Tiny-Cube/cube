@@ -1,4 +1,4 @@
-// Independent reference driver. Link against VOTCA-XTP, not Wren.
+// Independent reference driver. Link against VOTCA-XTP, not Cube.
 #include <votca/tools/constants.h>
 #include <votca/xtp/rate_engine.h>
 #include <iomanip>

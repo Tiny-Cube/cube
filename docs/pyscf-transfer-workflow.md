@@ -86,7 +86,7 @@ b = [9]
 
 ## 3. 独立运行后处理
 
-对于已提取的 Wren HDF5，设置 `$two-mol` 的 `use-qmmm = true` 可直接使用归档内每对的冻结 MM 点电荷。A、B 和 AB 采用同一 dimer 坐标系和同一外电场，三次 SCF 均使用该段的计算参数。每个 dimer 写出自己的三份检查点。固定几何的 DIPRO 使用电子 Fock 矩阵；经典 LJ 项不进入耦合矩阵。多卡按 dimer 分配任务，单对内三个 SCF 顺序执行。
+对于已提取的 Cube HDF5，设置 `$two-mol` 的 `use-qmmm = true` 可直接使用归档内每对的冻结 MM 点电荷。A、B 和 AB 采用同一 dimer 坐标系和同一外电场，三次 SCF 均使用该段的计算参数。每个 dimer 写出自己的三份检查点。固定几何的 DIPRO 使用电子 Fock 矩阵；经典 LJ 项不进入耦合矩阵。多卡按 dimer 分配任务，单对内三个 SCF 顺序执行。
 
 ```bash
 # 只检查路径和设置，不读取矩阵，不运行量化或探测 GPU
@@ -108,7 +108,7 @@ uv run --locked --extra quantum cube-transfer examples/quantum/transfer.toml
 在你自己的脚本中，在计算结束后加入：
 
 ```python
-from wren.quantum.checkpoints import save_transfer_checkpoint
+from cube.quantum.checkpoints import save_transfer_checkpoint
 
 mf.kernel()
 save_transfer_checkpoint(mf, "A.chk")
@@ -144,7 +144,7 @@ uv run --extra quantum python scripts/run_pyscf.py \
   "$d/A.xyz" "$d/B.xyz" "$d/AB.xyz" --mm-charges "$d/Na.pc" \
   --xc b3lyp --basis "6-31g(d)" --auxbasis none --conv-tol 1e-13 \
   --output-dir build/charged-benzene/qc
-uv run --extra quantum wren-transfer "$d/transfer.toml"
+uv run --extra quantum cube-transfer "$d/transfer.toml"
 ```
 
 这里的点电荷检查点生成使用 CPU PySCF，`--auxbasis none` 使用常规积分。单靠普通 PySCF 检查点难以追溯外加电荷；需要具备共同环境验证的控制文件流程时，应使用上述导出接口。苯环例子显式指定两个占据前线轨道和两个空前线轨道，结果包含两组完整耦合矩阵及其奇异值。独立脚本还可以用全电子 Na 和总电荷 +1 的复合体对照同一组环上轨道。[算例与数值](../examples/quantum/charged-environment/README.md) · [中文 PDF 教程](tutorials/benzene-na-transfer-zh.pdf)

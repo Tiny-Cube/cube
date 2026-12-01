@@ -9,8 +9,8 @@ import subprocess
 import tempfile
 import unittest
 
-from wren.workflow.control import load_input
-from wren.workflow.frame_geometry import load_frame, pair_geometry
+from cube.workflow.control import load_input
+from cube.workflow.frame_geometry import load_frame, pair_geometry
 
 EXAMPLE = Path(__file__).resolve().parents[1] / 'examples/lammps'
 
@@ -29,15 +29,15 @@ class LammpsExtractionTests(unittest.TestCase):
         self.settings = load_input(self.input).sections['get_dimers_monomers']
 
     def extract(self):
-        from wren.workflow.dimers import extract_dimers_monomers
+        from cube.workflow.dimers import extract_dimers_monomers
         index = json.loads(extract_dimers_monomers(self.settings).read_text())
         return [load_frame(self.root/'mol'/f['manifest']) for f in index['frames']]
 
     def test_triclinic_two_frames_downstream_and_resume(self):
         import numpy as np
-        from wren.dos.periodic import _full_cell
-        from wren.workflow.dimers import extract_dimers_monomers
-        from wren.workflow.embedding import load_manifest_environment, select_mm_sites
+        from cube.dos.periodic import _full_cell
+        from cube.workflow.dimers import extract_dimers_monomers
+        from cube.workflow.embedding import load_manifest_environment, select_mm_sites
         frames = self.extract()
         for i, frame in enumerate(frames):
             self.assertEqual(frame['lammps_timestep'], 200*i)
@@ -90,7 +90,7 @@ class LammpsExtractionTests(unittest.TestCase):
 
     def test_cartesian_and_scaled_wrapped_and_unwrapped_with_metal_time(self):
         import numpy as np
-        from wren.workflow.dimers import molecular_trajectory
+        from cube.workflow.dimers import molecular_trajectory
         # Nonzero-origin orthogonal box. Molecule centres differ by 0.85 b;
         # inside each molecule both H-F bonds cross the a cell face.
         cases = {'xs ys zs':[(.97,.1,.5),(.06,.1,.5),(.97,.95,.5),(.06,.95,.5)],
@@ -114,12 +114,12 @@ class LammpsExtractionTests(unittest.TestCase):
 
     def test_ambiguous_half_cell_bond(self):
         import numpy as np
-        from wren.workflow.lammps import _bond_vectors
+        from cube.workflow.lammps import _bond_vectors
         with self.assertRaisesRegex(ValueError, 'equally short'):
             _bond_vectors(np.array([[5.,0.,0.]]), np.eye(3)*10)
 
     def test_diagnostic_errors(self):
-        from wren.workflow.dimers import molecular_trajectory
+        from cube.workflow.dimers import molecular_trajectory
         dump = self.root/'hf.dump'
         original = dump.read_text()
         for before, after, error in [
@@ -160,8 +160,8 @@ class LammpsExtractionTests(unittest.TestCase):
     def test_identical_gromacs_tpr_gro_xtc(self):
         import MDAnalysis as mda
         import numpy as np
-        from wren.workflow.dimers import extract_dimers_monomers
-        from wren.workflow.embedding import load_gromacs_environment, select_mm_sites
+        from cube.workflow.dimers import extract_dimers_monomers
+        from cube.workflow.embedding import load_gromacs_environment, select_mm_sites
         # Independent input in nm. Atom order is H,F in each molecule.
         xyz_nm = [[.940,.140,.400],[.030,.140,.400],[1.110,.905,.400],[.200,.905,.400]]
         gro = 'Two HF molecules\n4\n'+''.join(
@@ -206,7 +206,7 @@ MOL 2
             np.testing.assert_allclose(ga[key], la[key], rtol=0, atol=2e-5)
         frame = load_gromacs_environment(gromacs)
         gm = select_mm_sites(frame, gromacs['monomers'][0], 2.)
-        from wren.workflow.embedding import load_manifest_environment
+        from cube.workflow.embedding import load_manifest_environment
         lm = select_mm_sites(load_manifest_environment(lammps), lammps['monomers'][0], 2.)
         np.testing.assert_allclose(gm['charges_e'], lm['charges_e'], atol=1e-7)
         np.testing.assert_allclose(gm['coordinates_angstrom'], lm['coordinates_angstrom'], atol=2e-5)

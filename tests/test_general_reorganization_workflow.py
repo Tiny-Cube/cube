@@ -7,10 +7,10 @@ import sys
 from tempfile import TemporaryDirectory
 import unittest
 
-from wren.workflow.control import load_input
-from wren.workflow.gap_reorganization import KB_EV_K, analyze_gap_ensembles
-from wren.workflow.reorganization_task import _environment_cutoff
-from wren.workflow.runner import run_workflow
+from cube.workflow.control import load_input
+from cube.workflow.gap_reorganization import KB_EV_K, analyze_gap_ensembles
+from cube.workflow.reorganization_task import _environment_cutoff
+from cube.workflow.runner import run_workflow
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES = ROOT/'examples/reorganization'
@@ -52,7 +52,7 @@ class GeneralReorganizationTests(unittest.TestCase):
             (p/'input').write_text((EXAMPLES/'external.input').read_text().replace(
                 'external-points.json', str(EXAMPLES/'external-points.json')).replace(
                 '../../build/reorganization/external', 'results'))
-            code = ("import sys; sys.path.insert(0, sys.argv[1]); from wren.workflow.cli import main; "
+            code = ("import sys; sys.path.insert(0, sys.argv[1]); from cube.workflow.cli import main; "
                     "assert main([sys.argv[2]]) == 0; assert not {'numpy','pyscf','cupy'} & sys.modules.keys()")
             r = subprocess.run([sys.executable, '-S', '-c', code, str(ROOT/'src'), str(p/'input')],
                                capture_output=True, text=True)

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run $two-mol, its single-point prerequisites and transfer-integral analysis."""
 import sys
-from wren.workflow.cli import main
+from cube.workflow.cli import main
 
 if __name__ == '__main__':
     raise SystemExit(main([*sys.argv[1:], '--only', 'two-mol']))

@@ -7,8 +7,8 @@ from pathlib import Path
 import shutil
 import tempfile
 
-from wren.workflow.frame_geometry import load_frame
-from wren.workflow.dimers import file_hash
+from cube.workflow.frame_geometry import load_frame
+from cube.workflow.dimers import file_hash
 
 
 def _write_json(path, data):
@@ -72,7 +72,7 @@ def _cluster_files(directory, manifest, record, environment, parameters, topolog
 
 def _round_trip(directory, record, environment):
     import numpy as np
-    from wren.workflow.separated_embedding import read_separated_embedding
+    from cube.workflow.separated_embedding import read_separated_embedding
     ff = directory/'forcefield.json' if environment.vdw else None
     qm, new, mol_id = read_separated_embedding(directory/'coordinates.extxyz', directory/'topology.json', ff)
     source_qm = list(zip(record['elements'], record['coordinates_angstrom']))
@@ -95,8 +95,8 @@ def _round_trip(directory, record, environment):
 
 
 def export_cluster(manifest_file, molecule, directory, *, frame_id=None, cutoff=None, lj=False, gmx='gmx'):
-    from wren.workflow.embedding import cluster_from_frame, load_gromacs_environment
-    from wren.workflow.lj import bind_gromacs_lj, read_gromacs_lj
+    from cube.workflow.embedding import cluster_from_frame, load_gromacs_environment
+    from cube.workflow.lj import bind_gromacs_lj, read_gromacs_lj
 
     path = Path(manifest_file).resolve()
     directory = Path(directory).resolve()
@@ -121,7 +121,7 @@ def export_cluster(manifest_file, molecule, directory, *, frame_id=None, cutoff=
     if lj:
         env = replace(env, vdw=bind_gromacs_lj(parameters, record, env))
     directory.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix='.wren-export-', dir=directory.parent) as temp:
+    with tempfile.TemporaryDirectory(prefix='.cube-export-', dir=directory.parent) as temp:
         stage = Path(temp)
         _cluster_files(stage, data, record, env, parameters, topology)
         verification = _round_trip(stage, record, env)
@@ -153,9 +153,9 @@ def export_cluster(manifest_file, molecule, directory, *, frame_id=None, cutoff=
 
 def _legacy_export(args):
     """Preserve the original XYZ, charge-list and bound LJ export."""
-    from wren.quantum.geometry import read_xyz
-    from wren.workflow.embedding import load_gromacs_environment, cluster_from_frame, read_charges, snapshot
-    from wren.workflow.lj import read_gromacs_lj, bind_gromacs_lj, geometry_key, sites_key
+    from cube.quantum.geometry import read_xyz
+    from cube.workflow.embedding import load_gromacs_environment, cluster_from_frame, read_charges, snapshot
+    from cube.workflow.lj import read_gromacs_lj, bind_gromacs_lj, geometry_key, sites_key
     manifest = load_frame(args.manifest, frame=getattr(args, 'frame', None))
     records = [r for r in manifest['monomers'] if str(r['id']) == args.molecule]
     if len(records) != 1:
@@ -209,7 +209,7 @@ def main():
         result = export_cluster(args.manifest, args.molecule, args.output, cutoff=args.cutoff, lj=args.lj,
                                 frame_id=args.frame, gmx=args.gmx_executable)
     except (ValueError, OSError, KeyError, RuntimeError) as exc:
-        parser.exit(1, f'wren: {exc}\n')
+        parser.exit(1, f'cube: {exc}\n')
     print(json.dumps(result, indent=2))
 
 

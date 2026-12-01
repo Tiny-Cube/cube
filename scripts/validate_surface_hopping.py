@@ -10,9 +10,9 @@ from pathlib import Path
 import time
 import numpy as np
 
-from wren.quantum.cli import _write_result
-from wren.surface_hopping.engine import FSSH
-from wren.surface_hopping.models import TullyModel
+from cube.quantum.cli import _write_result
+from cube.surface_hopping.engine import FSSH
+from cube.surface_hopping.models import TullyModel
 
 
 def quantum_scattering(points=2048, dt=1., duration=2200.):
