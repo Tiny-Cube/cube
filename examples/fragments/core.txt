@@ -1,0 +1,16 @@
+$MOL_A# three-atom molecule
+molecule-ids = 7
+fragment_1 = "3"
+fragment_2 = "1"
+$end
+
+$MOL_B
+molecule-ids = 19,31
+fragment_1 = "1"
+fragment_2 = " "
+$end
+
+$ION
+molecule-ids = 44
+fragment_1 = ""
+$end

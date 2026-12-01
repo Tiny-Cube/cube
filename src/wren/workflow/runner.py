@@ -1,0 +1,268 @@
+"""Dispatch input sections to extraction, single-point, coupling and RE tasks."""
+import json
+from pathlib import Path
+import re
+
+from wren.quantum.cli import _write_result
+from wren.quantum.geometry import normalize_atoms, read_xyz
+from .frame_geometry import ArchiveFrame, is_archive, load_frame
+from .control import needs_extraction
+from .calculations import CALCULATIONS, KMC, DOS, SURFACE_DYNAMICS, QUANTUM_SECTIONS
+
+
+def _atoms(record):
+    if len(record['elements']) != len(record['coordinates_angstrom']):
+        raise ValueError('manifest atom/coordinate counts differ')
+    return normalize_atoms(zip(record['elements'], record['coordinates_angstrom']))
+
+
+def _select(records, selection, label):
+    by_id = {str(r['id']): r for r in records}
+    if len(by_id) != len(records) or any(not re.fullmatch(r'[A-Za-z0-9_-]+', key) for key in by_id):
+        raise ValueError('manifest IDs must be unique safe names')
+    if selection is None:
+        return list(records)
+    missing = set(selection)-by_id.keys()
+    if missing:
+        raise ValueError(f'unknown {label}: {", ".join(sorted(missing))}')
+    return [by_id[key] for key in selection]
+
+
+def _load_dataset(settings, extracted, control_dir):
+    if 'coordinates' in settings:
+        from .separated_embedding import read_separated_embedding
+        atoms, environment, identity = read_separated_embedding(
+            settings['coordinates'], settings['topology'], settings.get('forcefield'))
+        records = [{'id': str(identity), 'elements': [a[0] for a in atoms], 'coordinates_angstrom': [a[1] for a in atoms]}]
+        _select(records, None, 'molecules')
+        return {'monomers': records, 'dimers': [], 'frozen_environment': environment, 'root': control_dir/'cube-results'}
+    if 'xyz' in settings:
+        monomers = []
+        for name in settings['xyz']:
+            atoms = read_xyz(name)
+            identity = re.sub('[^A-Za-z0-9_-]', '_', Path(name).stem)
+            monomers.append({'id': identity, 'elements': [a[0] for a in atoms],
+                             'coordinates_angstrom': [a[1] for a in atoms]})
+        _select(monomers, None, 'molecules')
+        return {'monomers': monomers, 'dimers': [], 'root': control_dir/'cube-results'}
+    source = Path(settings['input']) if 'input' in settings else extracted
+    if source is None:
+        raise ValueError('a quantum task needs an extraction manifest or xyz inputs')
+    if isinstance(extracted, ArchiveFrame):
+        source = extracted
+    data = load_frame(source)
+    _select(data['monomers'], None, 'molecules')
+    _select(data['dimers'], None, 'dimers')
+    data['root'] = (source.path.parent/f'frame{source.frame:04d}' if isinstance(source, ArchiveFrame) else source.parent)
+    return data
+
+
+def _dataset_sources(settings, extracted):
+    if 'xyz' in settings or 'coordinates' in settings:
+        return [None]
+    source = Path(settings['input']) if 'input' in settings else extracted
+    if source is None:
+        raise ValueError('a quantum task needs an extraction manifest or xyz inputs')
+    if is_archive(source):
+        from .hdf_archive import frame_summary
+        return [ArchiveFrame(source, r['frame']) for r in frame_summary(source)]
+    index = json.loads(source.read_text())
+    if index.get('schema') != 'cube-frames-1':
+        return [source]
+    from .dimers import file_hash
+    entries = index.get('frames', [])
+    if not entries or index.get('frame_count') != len(entries):
+        raise ValueError('empty or inconsistent frame collection')
+    sources, seen = [], set()
+    for entry in entries:
+        frame = entry.get('frame')
+        if type(frame) is not int or frame < 0 or frame in seen:
+            raise ValueError('frame collection needs unique nonnegative frame indices')
+        seen.add(frame)
+        relative = Path(entry['manifest'])
+        path = (source.parent/relative).resolve()
+        if relative.is_absolute() or not path.is_relative_to(source.parent.resolve()):
+            raise ValueError('frame manifest must be within its collection directory')
+        if not path.is_file() or file_hash(path) != entry['sha256']:
+            raise ValueError('frame collection manifest missing/changed')
+        if json.loads(path.read_text()).get('frame') != frame:
+            raise ValueError('frame collection index and manifest disagree')
+        sources.append(path)
+    return sources
+
+
+def run_workflow(control, *, only=None, resume=False):
+    plan = control.execution_plan(only)
+    from . import resources
+    if resources.SECTION in control.sections:
+        return resources.launch(control, only, resume, plan)
+    return _run_workflow(control, plan, resume)
+
+
+def _run_workflow(control, plan, resume, resource_info=None):
+    tasks = plan['tasks']
+    extraction = control.extraction_name
+    sections = control.sections
+    extracted = None
+    report = {'schema': 'cube-workflow-1', 'status': 'running', 'control': str(control.path),
+              'control_sha256': control.sha256,
+              'tasks': {}, 'task_order': tasks, 'routing': plan['routing'],
+              'requested_modules': plan['requested_modules'], 'module_switches': plan['module_switches'],
+              'module_owners': plan['module_owners'], 'skipped_modules': plan['skipped_modules'],
+              'calculations': {name: {'status': 'disabled' if entry['do'] == 0 else
+                                     'preparing' if entry['selected'] else 'not_selected'}
+                               for name, entry in plan['entry_points'].items()}}
+    if resource_info is not None:
+        report['resources'] = resource_info
+    summary_path = None
+    monomer_cache = {}
+
+    try:
+        if extraction in sections and (extraction in tasks or any(needs_extraction(sections[t]) for t in tasks if t in QUANTUM_SECTIONS)):
+            from .dimers import extract_dimers_monomers
+            print('wren: extracting complete molecules/dimers', flush=True)
+            extracted = extract_dimers_monomers(sections[extraction], resume=resume)
+            summary_path = extracted.parent/'workflow.json'
+            if is_archive(extracted):
+                from .hdf_archive import archive_schema, frame_summary
+                frames = frame_summary(extracted)
+                manifest = {'schema':archive_schema(extracted),'frames':frames,'frame_count':len(frames)}
+            else:
+                manifest = json.loads(extracted.read_text())
+            if is_archive(extracted) or manifest['schema'] == 'cube-frames-1':
+                report['tasks'][extraction] = {'status': 'completed', 'manifest': str(extracted),
+                    'frame_count': manifest['frame_count'], 'frames': manifest['frames']}
+            else:
+                report['tasks'][extraction] = {'status': 'completed', 'manifest': str(extracted),
+                    'frame': manifest['frame'], 'molecule_count': manifest['molecule_count'], 'dimer_count': manifest['dimer_count']}
+            if is_archive(extracted):
+                task_report = report['tasks'][extraction]
+                task_report.update(archive=str(extracted), schema=manifest['schema'])
+                if len(frames) == 1:
+                    task_report.update(frames[0])
+            _write_result(summary_path, report)
+        for task in tasks:
+            if task == extraction:
+                continue
+            original_settings = sections[task]
+            if task == 'reorganization-energy' and original_settings.get('energy-source') == 'external':
+                from .reorganization_task import analyze_existing
+                if summary_path is None:
+                    summary_path = control.path.parent/'cube-results/workflow.json'
+                report['tasks'][task] = analyze_existing(original_settings, resume=resume)
+                _write_result(summary_path, report)
+                continue
+            if task == DOS:
+                from wren.dos.runner import run as run_dos
+                if summary_path is None:
+                    summary_path = control.path.parent/'cube-results/workflow.json'
+                settings = dict(original_settings)
+                if 'checkpoint-dirs' in settings:
+                    roots = list(settings['checkpoint-dirs'])
+                    mono = sections.get('one-mol', {})
+                    if 'output' in mono:
+                        roots.append(mono['output'])
+                    # Also covers a previous one-mol stage using a different input archive.
+                    completed = report['tasks'].get('one-mol', {})
+                    for frame in completed.get('frames', {'single': completed}).values():
+                        first = next(iter(frame.get('outputs', {}).values()), {})
+                        if 'checkpoint' in first:
+                            roots.append(str(Path(first['checkpoint']).parent))
+                    settings['checkpoint-dirs'] = list(dict.fromkeys(roots))
+                result = run_dos(settings, resume=resume)
+                report['tasks'][task] = {'status': result['status'], 'output': result['output'],
+                                        'scope': result['scope'], 'count': result['frame_count'], 'reused': result['reused']}
+                if 'scf_checkpoints' in result:
+                    report['tasks'][task]['scf_checkpoints'] = result['scf_checkpoints']
+                _write_result(summary_path, report)
+                continue
+            if task == SURFACE_DYNAMICS:
+                from wren.surface_hopping.runner import run_control
+                if summary_path is None:
+                    summary_path = control.path.parent/'cube-results/workflow.json'
+                result = run_control(original_settings['input'], output=original_settings['output'], resume=resume)
+                report['tasks'][task] = {'status': result['status'], 'output': result['output'],
+                                        'scope': result['scope'], 'reused': result['reused']}
+                _write_result(summary_path, report)
+                continue
+            if (task == KMC and not {'input', 'reorganization'}.intersection(original_settings)
+                    and report['tasks'].get('reorganization-energy', {}).get('status') == 'partial'):
+                report['tasks'][task] = {'status': 'partial', 'reason': 'incomplete_reorganization'}
+                _write_result(summary_path, report)
+                continue
+            if task == KMC:
+                from wren.transport.runner import run_task
+                if summary_path is None:
+                    summary_path=control.path.parent/'cube-results/workflow.json'
+                report['tasks'][task]=run_task(original_settings,report,extracted,resume=resume)
+                _write_result(summary_path,report)
+                continue
+            sources = _dataset_sources(original_settings, extracted)
+            multi = len(sources) > 1
+            results = {}
+            if summary_path is None:
+                summary_path = control.path.parent/'cube-results/workflow.json'
+            for source in sources:
+                settings = dict(original_settings)
+                if source is not None:
+                    settings['input'] = str(Path(source))
+                data = _load_dataset(settings, source, control.path.parent)
+                frame_label = f"frame{data['frame']:04d}" if 'frame' in data else 'dataset'
+                if multi and 'output' in settings:
+                    settings['output'] = str(Path(settings['output'])/frame_label)
+                if task in ('one-mol', 'two-mol'):
+                    from .molecular_jobs import monomer_points, dimer_points
+                    if task == 'one-mol':
+                        directory = Path(settings.get('output', data['root']/'qc/one-mol'))
+                        records = _select(data['monomers'], settings.get('molecules'), 'molecules')
+                        outputs = monomer_points(records, settings, directory, monomer_cache, resume, data=data)
+                        task_result = {'status': 'completed', 'count': len(outputs), 'outputs': outputs}
+                    else:
+                        mono_settings = dict(sections.get('one-mol', settings))
+                        if multi and 'one-mol' in sections and 'output' in mono_settings:
+                            mono_settings['output'] = str(Path(mono_settings['output'])/frame_label)
+                        pairs = _select(data['dimers'], settings.get('dimers'), 'dimers')
+                        task_result = dimer_points(data, pairs, settings, mono_settings, monomer_cache,
+                                                   control.path, control.sha256, resume)
+                else:
+                    from .reorganization_task import run_quantum_reorganization
+                    records = _select(data['monomers'], settings.get('molecules'), 'molecules')
+                    task_result = run_quantum_reorganization(settings, data, records, _atoms, resume=resume)
+                results[frame_label] = task_result
+                report['tasks'][task] = (task_result if not multi else {
+                    'status': ('running' if len(results) < len(sources) else
+                               'completed' if all(r['status'] == 'completed' for r in results.values()) else 'partial'),
+                    'frame_count': len(results), 'count': sum(r['count'] for r in results.values()), 'frames': results})
+                _write_result(summary_path, report)
+        if summary_path is None:
+            summary_path = control.path.parent/'cube-results/workflow.json'
+        complete = all(t['status'] == 'completed' for t in report['tasks'].values())
+        for name in plan['enabled_calculations']:
+            modules = [task for task in tasks if name in plan['module_owners'].get(task, [])]
+            if any(report['tasks'][task]['status'] != 'completed' for task in modules):
+                result = {'status': 'partial', 'reason': 'module_incomplete', 'modules': modules}
+            elif name not in plan['calculation_tasks']:
+                result = {'status': 'modules_completed' if modules else 'not_selected', 'modules': modules}
+            elif CALCULATIONS[name].solver is None:
+                result = {'status': 'prepared', 'reason': 'solver_not_implemented', 'modules': modules}
+            else:
+                report['calculations'][name] = {'status': 'running', 'modules': modules}
+                _write_result(summary_path, report)
+                result = CALCULATIONS[name].solver(control, report, resume=resume)
+                if not isinstance(result, dict) or result.get('status') not in ('completed', 'partial', 'prepared'):
+                    raise ValueError(f'${name} solver must return status=completed, partial or prepared')
+            report['calculations'][name] = result
+        statuses = [report['calculations'][name]['status'] for name in plan['calculation_tasks']]
+        report['status'] = ('partial' if not complete or 'partial' in statuses else
+                            'prepared' if 'prepared' in statuses else 'completed')
+        _write_result(summary_path, report)
+        print(f'wren: {report["status"]}; report: {summary_path}', flush=True)
+        return 0 if report['status'] == 'completed' else 2
+    except Exception as exc:
+        if summary_path is not None:
+            for calculation in report['calculations'].values():
+                if calculation['status'] in ('preparing', 'running'):
+                    calculation.update(status='failed', error={'type': type(exc).__name__, 'message': str(exc)})
+            report.update(status='failed', error={'type': type(exc).__name__, 'message': str(exc)})
+            _write_result(summary_path, report)
+        raise

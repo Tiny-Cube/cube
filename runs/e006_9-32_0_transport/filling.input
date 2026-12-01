@@ -1,0 +1,16 @@
+$device_source
+total_cpu = 1
+total_gpu = 8
+total_mem = 4GB
+$end
+$dos
+do = 1
+mode = gdma-thole
+input = data/geometry.h5
+frames = 2000
+site-energies = data/site-energies.csv
+temperature = 300
+cpu-cores = 1
+gpu-count = 0
+output = results/filling
+$end

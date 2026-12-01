@@ -1,0 +1,115 @@
+{
+  "schema": "wren-development-validation-1",
+  "date": "2026-11-23",
+  "scope": "rename, branch integration, DOS core and pipeline, Sphinx documentation",
+  "tests": {
+    "command": "python -m unittest discover -s tests -v",
+    "total": 136,
+    "passed": 135,
+    "skipped": 1,
+    "skip_reason": "GPU tests require explicit device opt-in"
+  },
+  "wheel": {
+    "package": "wren",
+    "version": "0.2.0",
+    "isolated_import": "/tmp/wren-wheel-check/lib/python3.13/site-packages/wren/__init__.py",
+    "dependency_free_help_and_dos_check": true
+  },
+  "docs": {
+    "builder": "sphinx-build -E -W --keep-going -b html",
+    "status": "passed",
+    "browser_checked": [
+      "navigation",
+      "rendered equations",
+      "logo",
+      "Chinese search"
+    ],
+    "public_deployment_verified": false,
+    "private_deployment_verified": true,
+    "private_site_source_commit": "446923fe4c8b1ebc8d7c9dcf68fde39f2175bf2e",
+    "private_deployment_id": "appgdep_6b042e8513248191abee4d43d72a680f"
+  },
+  "dos_cases": {
+    "h2": {
+      "status": "completed",
+      "scope": "isolated_molecular_orbital_ensemble_no_inter_molecular_coupling",
+      "expected_integral": 4.0,
+      "finite_grid_integral": 3.9999999999999973,
+      "integral_relative_error": 6.661338147750939e-16,
+      "elapsed_seconds": 1.1545365889978711,
+      "fingerprint": "c77c58c8e60f9939db4d1814a6630839cfa06d19cfa15be5fe9157c5c0386f65"
+    },
+    "h2-toml": {
+      "status": "completed",
+      "scope": "isolated_molecular_orbital_ensemble_no_inter_molecular_coupling",
+      "expected_integral": 4.0,
+      "finite_grid_integral": 3.9999999999999973,
+      "integral_relative_error": 6.661338147750939e-16,
+      "elapsed_seconds": 1.1346668740006862,
+      "fingerprint": "99bc8550644aee3a7d6c7952f889e325d176747d8143899bd7427abf9dd683b0"
+    },
+    "h2-periodic": {
+      "status": "completed",
+      "scope": "periodic_restricted_HF_or_Kohn_Sham_spectrum_not_quasiparticle",
+      "expected_integral": 4.0,
+      "finite_grid_integral": 3.999999999999998,
+      "integral_relative_error": 5.551115123125783e-16,
+      "elapsed_seconds": 1.8964429870029562,
+      "fingerprint": "9d51315b05523db4c28116864499c5ab42d45c187c36706b73d864c61c26a90d"
+    }
+  },
+  "real_md": {
+    "status": "completed",
+    "frame_count": 2,
+    "scope": "isolated_molecular_orbital_ensemble_no_inter_molecular_coupling",
+    "expected_integral": 604.0,
+    "finite_grid_integral": 604.0000000000001,
+    "elapsed_seconds": 452.19294123899454,
+    "frontier_disorder": {
+      "homo": {
+        "mean_ev": -4.470313421029681,
+        "variance_total_ev2": 0.0011028509013460998,
+        "variance_static_ev2": 0.0,
+        "variance_dynamic_ev2": 0.0011028509013460998,
+        "frames": 2,
+        "sites": 1,
+        "statistical_uncertainty_estimated": false
+      },
+      "lumo": {
+        "mean_ev": 3.3827430212945937,
+        "variance_total_ev2": 0.01642753770712739,
+        "variance_static_ev2": 0.0,
+        "variance_dynamic_ev2": 0.01642753770712739,
+        "frames": 2,
+        "sites": 1,
+        "statistical_uncertainty_estimated": false
+      }
+    },
+    "molecules": [
+      "1"
+    ],
+    "frames": [
+      1980,
+      2000
+    ],
+    "qm_atoms_per_molecule": 86,
+    "method": "HF/STO-3G with Weigend auxiliary fitting; functionality only",
+    "previous_attempt_exit_code": 143
+  },
+  "limitations": [
+    "monomer vacuum spectra are not complete material DOS",
+    "periodic multi-frame alignment, PDOS and KPM pending",
+    "atomistic quantum-driven surface hopping pending"
+  ],
+  "gpu": {
+    "status": "completed",
+    "device": "NVIDIA GeForce RTX 5090",
+    "report": "gpu/validation.json",
+    "same_host_md_comparison": "gpu/md-comparison.json"
+  },
+  "github_docs_ci": {
+    "status": "success",
+    "run_url": "https://github.com/Tiny-Cube/cube/actions/runs/45168889194",
+    "commit": "7fcc9ebd7ce63be22d14521989457eaf0089ed27"
+  }
+}

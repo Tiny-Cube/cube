@@ -1,0 +1,265 @@
+# Wren 工作流主模板。请把这份 input 复制到计算目录，再为该体系填写路径和开关。
+# 所有相对路径均以该份 input 所在目录为基准，含空格的路径用双引号括起。
+# 每个 $模块名 到 $end 构成一段。行内 # 后是注释；带 # 的参数示范可在对应条件下启用。
+# 从计算目录运行 wren input --plan 查看调度，wren input 执行，wren input --resume 校验并复用已有结果。
+# 发行版的命令名是 wren；在源码仓库根目录也可用 ./wren。examples/ 下的路径在复制模板后需指向原示例。
+# 本模板预设由提取子模块独立执行。完整载流子计算只需把 $charge-carrier 内的 do 改为 1。
+# 单独运行其他入口时，注释提取段的 do = 1，再开启目标入口即可；量化阶段可用 --resume 复用同一归档。
+# 每段开头的「源码」路径相对于 Wren 仓库根目录，双冒号后是函数名。
+# 命令入口 src/wren/workflow/cli.py::main，输入解析 src/wren/workflow/control.py::load_input，任务执行 src/wren/workflow/runner.py::run_workflow。
+
+$charge-carrier
+# 源码：src/wren/workflow/calculations.py::route_sections 按本段开关选择子模块，src/wren/workflow/calculations.py::_charge_result 汇总载流子结果；跃迁计算见下方 $kmc。
+do = 0                         # 载流子主入口。1 按本段开关调度，0 关闭此入口；主模块 do 省略取 0。
+get_dimers_monomers_fragments = 1 # 从 MD 帧提取单体、分子对、片段及环境索引，供后续计算使用。
+one-mol = 1                    # 1 为每个选中单体做单点并保存轨道；同帧的多个 dimer 可复用单体结果。
+two-mol = 1                    # 1 对选中的 dimer 做单点，使用单体轨道计算空穴或电子转移积分。
+reorganization-energy = 1      # 1 按下方四点法计算重组能；载流子流程用中性态与阳/阴离子态。
+kmc = 1                        # 1 组装跳跃网络并计算迁移率。需同次任务产出的参数或已有参数网络。
+$end
+
+$exciton
+# 源码：src/wren/workflow/calculations.py 中的 register_calculation('exciton', ...) 注册入口，目前可调度结构提取，激子输运求解器待实现。
+do = 0                         # 预留的激子输运入口。当前版本可生成提取数据，尚未接通激子扩散求解器。
+get_dimers_monomers_fragments = 1 # 该入口能请求的共享几何提取模块；单独提取请使用提取段的 do。
+$end
+
+$surface-hopping
+# 源码：src/wren/workflow/calculations.py::route_sections 调度子模块，src/wren/workflow/calculations.py::_surface_result 返回 $surface-hopping-dynamics 的结果。
+do = 0                         # 1 请求表面跳跃动力学。单独运行时可关闭其余主入口。
+get_dimers_monomers_fragments = 0 # 1 额外请求同次 MD 提取。下方演示模型直接从 TOML 读取模型参数。
+surface-hopping-dynamics = 1   # 执行下方动力学子模块，读取模型、初始条件、积分步长及轨迹数。
+$end
+
+$density-of-states
+# 源码：src/wren/workflow/calculations.py::_dos_result 返回本入口请求的 $dos 结果，实际谱计算见下方 $dos。
+do = 0                         # 1 开启电子态密度计算，按 $dos 的数据源、模型和谱参数运行。
+dos = 1                        # 此主入口需要的求解子模块；开启主入口时应保留 1。
+$end
+
+# Linux 单节点的工作流总预算。整段可省略；各模块依次运行，可复用同一批资源。
+$device_source
+# 源码：src/wren/workflow/resources.py::allocations 汇总各模块需求，src/wren/workflow/resources.py::launch 按作业预算启动并监控工作流。
+total_cpu = 64                 # 整个作业最多使用的逻辑 CPU 数。运行时与 Slurm 分配、进程实际 CPU 亲和性取交集。
+total_gpu = 8                  # 允许同时使用的 GPU 上限。0 表示纯 CPU；模块分别用 gpu-count 选卡数，遵从 Slurm 的可见设备顺序。
+total_mem = 256GB              # 全部工作进程合计的主机内存预算。支持 GB、GiB 等；1 GB = 1000 MB。显存单独由 GPU 管理。
+$end
+
+# 子模块 do 有三种写法：省略时服从主入口；1 独立请求执行；0 明确禁用。
+# 同一子模块被多个入口请求时只执行一次。主入口显式请求某项时，应避免在子模块中同时写 do = 0。
+
+$get_dimers_monomers_fragments
+# 源码：src/wren/workflow/dimers.py::extract_dimers_monomers 读取轨迹，src/wren/workflow/fragments.py::bind_types 将片段对应到分子。
+# 源码：src/wren/workflow/dimers.py::contact_images 判定周期镜像接触，src/wren/workflow/hdf_archive.py::write_archive 写坐标及邻居索引。
+do = 1                         # 独立执行本段，即使主模块全部关闭也会提取。注释此行可改为只由主入口调度。
+tpr = ../anneal_a.tpr          # GROMACS 拓扑文件，提供分子组成、原子顺序、成键和电荷；替换为本体系的 TPR。
+gro = ../anneal_a_fix.gro      # 与 TPR 对应的 GRO 结构，用于核对原子数、原子名及残基顺序。
+xtc = ../anneal_a.xtc          # GROMACS 轨迹。实际提取的坐标、时间及逐帧晶胞取自所选轨迹帧。
+fragment-file = ../core.txt    # 分子内原子从 1 编号。多类型用 $类型名 和 fragment_N 分组；dimer 的 core 取同一分子各片段原子的并集。
+frame = 0                      # 从 0 开始的原始 MD 帧号。0 从首帧开始；-1（程序默认）只取末帧。
+frame_step = 20                # 从起始帧按此正整数间隔取到轨迹末尾；默认 1。frame=-1 时忽略。0…2000 每隔 20 帧共 101 帧。
+dimers_cutoff = 5              # Å。两个分子的 core 原子最近距离严格小于此值才进入 dimer 表；程序默认 6。
+fragments_cutoff = 6           # Å。两独立片段的原子最近距离严格小于此值才记录片段对，区分分子内、分子间和周期镜像；省略继承 dimers_cutoff。
+monomers-qmmm-cutoff = 5       # Å。完整 QM 单体与候选 MM 分子的全原子最近距离严格小于此值，就保留整个 MM 分子镜像；省略为 12。
+dimers-qmmm-cutoff = 6         # Å。由两个完整 QM 分子共同定义 dimer 的 MM 壳层；候选分子与任一 QM 分子的最近距离达标即可。省略继承单体 MM 阈值。
+format = hdf5                  # 含片段索引的提取使用 HDF5，多个采样帧共用一个文件。
+output = ./mol/step20/geometry.h5 # 直接指定 HDF5 文件路径。step20 是目录名，采样间隔由 frame_step 决定。workflow.json 写在 HDF5 旁边。
+$end
+
+$one-mol
+# 源码：src/wren/workflow/molecular_jobs.py::monomer_points 调度各单体，src/wren/workflow/scf.py::run_single_point 执行 PySCF 或 GPU4PySCF 单点并保存检查点。
+# do = 1                       # 独立运行单体单点。用 input 读取归档，或用 xyz 直接提供几何。
+qc-engine = gpu-pyscf           # SCF 后端。gpu-pyscf 使用 GPU4PySCF；pyscf 使用 CPU。运行前安装对应的量化依赖。
+method = b3lyp                 # 电子结构方法。这里用 B3LYP 泛函；hf 表示 Hartree–Fock。
+basis-set = 6-31G(d,p)         # 原子轨道基组，用于展开分子轨道。单体与 dimer 需使用相同基组。
+auxbasis = def2-universal-jkfit # 密度拟合辅助基组，用于近似库仑和交换积分。此处可省略，基态路径默认使用本值。
+# gpu-count = 2                # 此模块同时使用的 GPU 数。gpu-pyscf 默认 1，每卡一个进程；CPU 后端取 0。按帧内独立任务分卡。
+# cpu-cores = 8                # 本段 CPU 总预算。GPU 模式须覆盖 gpu-count × threads；CPU 模式最多同时运行 ⌊cpu-cores/threads⌋ 个任务。
+threads = 4                    # 每个量化任务使用的 CPU 线程数，含 GPU 作业的主机侧工作。默认 4。
+grid-level = 3                 # DFT 数值积分网格级别，非负整数。级别越高网格通常越密，默认 3。
+conv-tol = 1e-10               # SCF 能量收敛阈值，单位 Hartree。值越小要求越严格。
+max-cycle = 100                # 每次 SCF 的最大迭代次数，默认 100。达到上限时仍须检查是否已收敛。
+max-memory-mb = 24000          # 单个 PySCF 进程的主机内存预算，单位 MB；省略取 4000。GPU 显存由后端管理。
+# molecules = 1,2              # 逗号分隔的单体 ID；省略处理每个选中帧的所有单体。
+use-qmmm = false               # true 使用 HDF5 中这一帧单体的冻结 MM 邻居、周期镜像和原子电荷；false（默认）做真空单点。单个中性态单点只给出中性态能量。
+# input = ./mol/step20/geometry.h5 # 已提取的 HDF5，也可给帧清单。主流程省略以使用本次提取结果。
+# xyz = A.xyz,B.xyz            # 独立真空单点的替代输入，每个文件一个分子，坐标单位 Å；与归档输入择一。
+# output = results/one-mol     # 输出前缀所在目录，生成检查点、日志和状态文件；省略为各帧目录下的 qc/one-mol。
+$end
+
+$two-mol
+# 源码：src/wren/workflow/molecular_jobs.py::dimer_points 调度各分子对，src/wren/quantum/checkpoints.py::calculate_from_checkpoints 读取轨道和算符。
+# 源码：src/wren/quantum/transfer.py::_evaluate_transfer 计算 DIPRO 等耦合，src/wren/quantum/pod2.py::project 实现 POD2 投影。
+# do = 1                       # 独立运行 dimer 单点与转移积分。可从已有 HDF5 读取 QM 几何。
+qc-engine = gpu-pyscf           # SCF 后端。gpu-pyscf 使用 GPU4PySCF；pyscf 使用 CPU。运行前安装对应的量化依赖。
+method = b3lyp                 # 电子结构方法。这里用 B3LYP 泛函；hf 表示 Hartree–Fock。
+basis-set = 6-31G(d,p)         # 原子轨道基组，用于展开分子轨道。单体与 dimer 需使用相同基组。
+auxbasis = def2-universal-jkfit # 密度拟合辅助基组，用于近似库仑和交换积分。此处可省略，基态路径默认使用本值。
+# gpu-count = 2                # 此模块同时使用的 GPU 数。gpu-pyscf 默认 1，每卡一个进程；CPU 后端取 0。按帧内独立任务分卡。
+# cpu-cores = 8                # 本段 CPU 总预算。GPU 模式须覆盖 gpu-count × threads；CPU 模式最多同时运行 ⌊cpu-cores/threads⌋ 个任务。
+threads = 4                    # 每个量化任务使用的 CPU 线程数，含 GPU 作业的主机侧工作。默认 4。
+grid-level = 3                 # DFT 数值积分网格级别，非负整数。级别越高网格通常越密，默认 3。
+conv-tol = 1e-10               # SCF 能量收敛阈值，单位 Hartree。值越小要求越严格。
+max-cycle = 100                # 每次 SCF 的最大迭代次数，默认 100。达到上限时仍须检查是否已收敛。
+max-memory-mb = 24000          # 单个 PySCF 进程的主机内存预算，单位 MB；省略取 4000。GPU 显存由后端管理。
+transfer-integrals-method = DIPRO # 可选 POD2，只计算 AB，分块对角化 AB 的 Fock/重叠矩阵并逐轨道对做 Löwdin 修正。DIPRO 使用 A/B/AB；另支持 ESID、orbital_gmh。多方法以逗号分隔，CSV 取首个。
+carriers = hole,electron       # hole 选空穴通道（占据前沿轨道），electron 选电子通道（未占据前沿轨道）；可只写一个。
+# assume-equivalent = false    # 默认 false。ESID 需明确假设两个位点等价并通过位点能检查，才用能级差的一半；DIPRO 可省略此项。
+# dimers = 1_8_img_0_-1_0      # 用归档中的 dimer ID 选对；该例中分子 8 平移 −b。零镜像用 1_8；省略处理全部对。
+# input = ./mol/step20/geometry.h5 # 单独运行时提供含单体和分子对索引的归档或清单，按帧重建 A、B 和 AB 几何。
+# output = results/two-mol     # 省略为各帧目录下的 qc/two-mol；每对写 transfer.json，逐帧汇总 transfer_integrals.csv。
+use-qmmm = false               # true 从 HDF5 读取该分子对的 MM 邻居和电荷。POD2 计算此场中的 AB；DIPRO 的 A/B/AB 共用此场。默认 false 为真空，独立于 one-mol 开关。
+$end
+
+$reorganization-energy
+# 源码：src/wren/workflow/reorganization_task.py::run_quantum_reorganization 按态对和环境分派，src/wren/workflow/reorganization.py::calculate_reorganization 实现载流子四点法。
+# 源码：src/wren/workflow/embedding.py 构建冻结 MM 环境，src/wren/workflow/reorganization_task.py::analyze_existing 处理已有能量或能隙数据。
+# do = 1                       # 独立计算或分析重组能。下列活动参数选择冻结 MM 环境中的载流子四点法。
+qc-engine = gpu-pyscf           # SCF 后端。gpu-pyscf 使用 GPU4PySCF；pyscf 使用 CPU。运行前安装对应的量化依赖。
+method = b3lyp                 # 电子结构方法。这里用 B3LYP 泛函；hf 表示 Hartree–Fock。
+basis-set = 6-31G(d,p)         # 原子轨道基组，用于展开分子轨道。单体与 dimer 需使用相同基组。
+auxbasis = def2-universal-jkfit # 密度拟合辅助基组，用于近似库仑和交换积分。此处可省略，基态路径默认使用本值。
+threads = 4                    # 每个量化任务使用的 CPU 线程数，含 GPU 作业的主机侧工作。默认 4。
+grid-level = 3                 # DFT 数值积分网格级别，非负整数。级别越高网格通常越密，默认 3。
+conv-tol = 1e-10               # SCF 能量收敛阈值，单位 Hartree。值越小要求越严格。
+max-cycle = 100                # 每次 SCF 的最大迭代次数，默认 100。达到上限时仍须检查是否已收敛。
+max-memory-mb = 24000          # 单个 PySCF 进程的主机内存预算，单位 MB；省略取 4000。GPU 显存由后端管理。
+re-method = 4-points           # 四点法在 A、B 两态的平衡几何上分别评价两种电子态。另有 vertical-gradient 和 linear-response 数据分析。
+carriers = hole,electron       # 用中性与阳离子/阴离子态计算两种载流子的重组能。显式指定 state-a 与 state-b 时移除此简写。
+opt-maxsteps = 100             # 每次几何优化的最大步数，默认 100；四点法分别优化两个电子态。
+# frequency-mode = repair      # 计算四点法的两个优化态。off（默认）跳过验频，check 验频，repair 沿虚频模式双向扰动、重优化并重新验频。
+# frequency-step-bohr = 0.002  # check/repair 使用总梯度中心差分，QM 坐标单边位移，单位 bohr；冻结 MM 位置、电荷与 LJ 参数固定。
+# imaginary-max-rounds = 3     # repair 的最大双向修复轮数。若仍有负曲率，记录待复核并终止该分子的四点法。
+# imaginary-step-angstrom = 0.05 # repair 的初始模式扰动，每个方向位移最大的 QM 原子移动此距离，单位 Å。
+environment = qmmm             # qmmm 使用冻结的 MM 环境，vacuum 为孤立 QM 体系（程序默认）。切换真空时注释所有 MM 设置。
+mm-source = manifest           # 从提取记录及其关联的 MD 数据恢复环境。另一种 file 模式使用 mm-charges 中的外部点电荷。
+mm-frozen = true               # 当前四点法固定 MM 原子的位置和电荷，只优化 QM 几何；qmmm 默认 true。
+mm-vdw = tpr                   # 从 GROMACS TPR 取 QM–MM 的 LJ 12-6 系数；省略为 none（仅静电）。
+# mm-cutoff = 5                # Å，manifest 模式的环境半径；默认继承单体提取阈值。只有需要重新选择环境时才覆盖。
+# gmx-executable = gmx         # mm-vdw=tpr 时读取力场所用的 GROMACS 命令，默认从 PATH 找 gmx；也可写绝对路径。
+# molecules = 1                # 仅算指定单体，多个 ID 用逗号分隔；省略处理每个选中帧的全部单体。
+# input = ./mol/step20/geometry.h5 # 四点计算可复用归档或提取清单；外部能量分析模式下该键改指能量/振动数据 JSON。
+# output = results/reorganization # 保存逐分子能量、优化记录及汇总；载流子模式分别生成 hole 和 electron CSV。
+
+# 替代几何输入。外部电荷簇用 xyz + mm-source=file，完整保留电荷文件的全部位点，移除 mm-cutoff。
+# xyz = molecule.xyz           # 孤立 QM 几何（Å）；使用外部电荷簇时只给一个 QM 分子，与点电荷处于同一坐标系。
+# mm-charges = environment.pc  # mm-source=file 时每行 x y z q，单位 Å 和元电荷；仅静电时设 mm-vdw=none。
+# mm-vdw-file = lj.json        # 外部电荷簇选择 mm-vdw=file 时必填，需与 QM/MM 原子顺序对应。
+# 或使用分文件簇，填写下面两至四项。此时移除 input、xyz、molecules、mm-source、mm-cutoff 及 GROMACS 专用项。
+# coordinates = coordinates.extxyz # Extended XYZ 坐标，含 QM/MM 区域和冻结标记。
+# topology = topology.json     # 分文件模式必填，按 atom_id 提供元素、原子类型、部分电荷及键表，与坐标一一对应。
+# forcefield = forcefield.json # 可选的 QM–MM LJ 力场；提供时选 mm-vdw=forcefield，省略文件时选 none。
+# electrostatics = point-charge # 分文件模式采用固定点电荷嵌入，当前支持 point-charge。
+
+# 显式态对示例。S0/S1 四点优化需切换 qc-engine=pyscf、auxbasis=none、environment=vacuum，并移除 carriers 及 MM 项。
+# state-a = S0                 # 初态。S0 是中性单重基态简写；可用含 name、charge、multiplicity、solver、root 的内联表。
+# state-b = S1                 # 末态。S1 是首个单重 TDA 激发态；两个态须成对提供，也可指定不同电荷/自旋的 SCF 基态。
+# root-gap-ev = 0.05           # eV，S1 优化时要求的最小能隙，默认 0.05。实际能隙低于或等于此阈值时停止。
+# root-min-overlap = 0.7       # S1 相邻几何的跃迁振幅重叠下限，范围 (0,1]，默认 0.7。用于识别激发态根是否切换。
+
+# 外部分析：用以下模式替换本段量化设置，详见 examples/reorganization 下的 external、vertical-gradient、linear-response 算例。
+# energy-source = external     # 四点法默认 calculate；external 读取已有能量。vertical-gradient 与 linear-response 使用 external。
+# 单独导入外部四点能量或振动模时仅保留 do、re-method、energy-source、input、output。
+# ensemble-a = ensemble-a.csv  # linear-response 下，态 A 的平衡采样；每行需有 frame、E_A_eV、E_B_eV 三列。
+# ensemble-b = ensemble-b.csv  # 态 B 的独立平衡采样，在同一几何上评价 A、B 两态能量，也使用 eV。
+# temperature = 300            # K，线性响应分析的系综温度，必须给出；另需提供 state-a、state-b 和 environment 描述。
+# block-size = 10              # 每个统计块的样本数，用于估计能隙平均值的不确定度；至少留下两个完整块。
+$end
+
+$kmc
+# 源码：src/wren/transport/runner.py::run_task 调度，src/wren/transport/assembly.py::assemble 组网，src/wren/transport/network.py::prepare_rates 生成抽样用的方向速率。
+# 源码：src/wren/transport/simulation.py::simulate 推进 CPU 轨迹，src/wren/transport/gpu.py::simulate 调用 src/wren/transport/walk.cu 推进 GPU 轨迹。
+# 源码：src/wren/transport/response.py::stationary_response 计算方向速率网络的稳态占据和弱场迁移率。
+# do = 1                       # 独立运行 KMC 时启用，并给 input 参数网络或下述三种已计算输入。
+backend = python               # 静态材料网络的 KMC 后端，python 使用 CPU，gpu 使用 GPU 并行模拟各独立轨迹。
+carriers = hole,electron       # 分别计算空穴、电子的 Marcus 跳跃与迁移率；可按需要选一个通道。
+temperature = 300              # K，计算 Marcus 跃迁速率和弱场响应的温度，须大于 0。
+duration = 1e-9                # 秒，每条轨迹的物理时长；应长到能覆盖拟合的扩散区间。
+trajectories = 128             # 每个静态快照、每个载流子通道的独立轨迹数。增加数量有助于降低统计波动。
+samples = 51                   # 每条轨迹的观测时刻数，最少 5；与 trajectories 的乘积最多为一千万。
+seed = 42                      # 非负整数随机种子；固定输入、种子和后端便于复算。
+max-events = 1000000           # 单条轨迹的最大跳跃次数；提前达到上限会记录为截断并报告 partial。
+fit-start = 0.5                # 从总观测区间的这一比例开始拟合位移协方差；默认 0.5，合法范围 (0,0.9)。
+relative-tolerance = 0.25      # 收敛诊断的相对误差目标，0.25 表示 25%；用于评估统计误差及拟合窗口敏感性。
+trace-trajectories = 3         # 保存详细事件轨迹的条数；0 关闭详细轨迹，仍计算总体统计量。
+exact-max-sites = 512          # 位点数不超过此上限时计算有限网络的精确扩散参照，用于检查随机轨迹结果。
+site-energy-model = four-point-adiabatic # G_i≈Eq(Rq)−E0(R0)；dos 读取逐分子位点能（电子 −EA，空穴 +IE），uniform 仅供等能基准。零场 ΔG_ij=G_j−G_i，单位 eV。
+# site-energies = site-energies.csv # 模型 dos 时必填，按 frame、time_ps、mol 匹配 Wren DOS 位点表；电子用 EA_site_eV，空穴用 IE_site_eV。
+pair-reorganization-model = four-point-directional # 默认按 XTP 分别计算正反向重组能和速率，直接用于 KMC；迁移率取稳态漂移对电场的导数。four-point-mean 显式取平均，four-point-equivalent 还要求两向近似相等。
+output = results/charge-carrier # KMC 输出目录，含速率、轨迹统计、扩散和迁移率报告，多帧分开计算。
+# input = examples/charge-carrier/chain.json # 已有网络，与下列三项互斥。方向模型需逐位点四点分量或逐对 forward/reverse 两值；示例链只给一个共用值，运行时注释上面的模型行。
+# manifest = ./mol/step20/geometry.h5 # 提供网络几何。分文件复用已有结果时按单帧运行；多帧由同次工作流逐帧配对。
+# couplings = transfer_integrals.csv # 复用 two-mol 的分子对耦合表，分子 ID、周期镜像需与当前快照对应。
+# reorganization = reorganization-index.json # JSON 对象以单体 ID 为键、该单体重组能 JSON 路径为值；相对路径以索引文件为基准。
+$end
+
+$surface-hopping-dynamics
+# 源码：src/wren/surface_hopping/runner.py::run_control 读取模型并组织轨迹，src/wren/surface_hopping/engine.py::electronic_step 推进电子振幅并计算跳跃概率。
+# do = 1                       # 独立运行表面跳跃；也可由上方 surface-hopping 主入口调度。
+input = examples/surface-hopping/fragment-sites.toml # 读取模型、初态、轨迹数、随机种子、时间步长及输出步频。此例为三片段演示模型，应用到真实材料时需提供其模型参数。
+output = results/surface-hopping # 动力学结果目录；此处路径覆盖模型 TOML 中的输出目录。
+$end
+
+$dos
+# 源码：src/wren/dos/runner.py::run 按 mode 分派，src/wren/dos/site_dos.py::run_site_dos 计算 GDMA/Thole 位点能分布。
+# 源码：src/wren/dos/filling.py::write_filling 用位点能、帧体积和温度生成体积 DOS 与填充电容曲线。
+# do = 1                       # 独立计算态密度，或让 density-of-states 主入口调度本模块。
+# checkpoint-dirs = results/one-mol,previous/dos  # 可选，递归查找 Wren .chk 和同名 .status.json。自动查找标准单体目录和同次 one-mol 的结果；只补缺失的匹配态。用于 monomer-orbitals、vertical-dscf 或 gdma-thole 的气相参考态。
+mode = monomer-orbitals        # 单体轨道谱；vertical-dscf 求垂直电离/电子添加谱，periodic 求周期晶胞谱，tight-binding 求模型谱；gdma-thole 求极化环境中的位点 EA/IE 分布。
+input = ./mol/step20/geometry.h5 # 单体模式读取已提取的几何；tight-binding 切换为哈密顿量模型 JSON。打开 DOS 前需准备好输入文件。
+# cpu-cores = 8                # 单次 DOS 同时可用的逻辑 CPU 总数；Linux 继承作业的 CPU 亲和性。threads 是单个 SCF 的线程上限。
+# gpu-count = 1                # 同时可用的 CUDA 卡数；遵从 CUDA_VISIBLE_DEVICES 顺序。0 为纯 CPU。多卡并行支持 gdma-thole 位点计算。
+# gdma-thole 从 HDF5 和三个已优化单体的 FCHK 开始；移除上方单体模式的谱参数 sigma、dos-backend 等，仅使用本模式参数。
+# 新计算默认 qc-engine=gpu-pyscf、M06-2X/6-311+G(d,p)、grid-level=4、conv-tol=1e-8、max-cycle=150。
+# frames = 0,1000,2000         # gdma-thole 的 MD 原始帧编号，可选一帧或多帧；省略时使用 HDF5 的全部已保存帧。
+# temperature = 300            # gdma-thole 电子填充电容的温度，单位 K，默认 300，须大于零；电子体积 DOS 的能量分布与此温度无关。
+# site-energies = previous/site-energies.csv # 已有位点能时与 input=geometry.h5 配合，按帧和分子编号读取 EA；使用新 output，免算 SCF/GDMA。与 FCHK、environment-data、量化设置互斥，gpu-count=0。
+# neutral-fchk = neu.fchk      # 中性单重态，含 SCF 密度、极化率张量、偶极矩与参考构型；三态原子顺序需与 HDF5 一致。
+# cation-fchk = cat.fchk       # 阳离子双重态 FCHK；在该态几何上计算气相单点能。
+# anion-fchk = ani.fchk        # 阴离子双重态 FCHK；三态分别计算二阶 GDMA 多极矩和 Thole 极化响应。
+# gdma-executable = gdma       # GDMA 程序名（从 PATH 查找），或相对于控制文件的可执行文件路径。
+# gdma-workers = 3             # 同时运行的 GDMA 进程上限，受 cpu-cores 和三种电荷态数共同限制；每个态按需加密网格。
+# inner-radius = 30            # Å，按分子质心选取可极化区，含中心分子。
+# outer-radius = 50            # Å，永久多极矩环境半径，含周期镜像，必须大于等于 inner-radius。
+# environment-data = rocky-run # 复用模式：目录中含 neu/cat/ani.json 及每帧 env-frame<ID>-r<内径>-<外径>.csv。保留 HDF5、frames、半径与 output，移除 FCHK/GDMA/SCF 参数；gpu-count=0。
+# xyz = molecule.xyz           # 单体量化模式也支持单个 XYZ；只在移除 input 后使用。
+# molecules = 1,2              # 仅在单体量化模式选择给定 ID；省略会遍历所选帧的所有分子。
+qc-engine = gpu-pyscf          # 执行量化的引擎，可选 pyscf（CPU）和 gpu-pyscf；tight-binding 模式使用输入的模型参数。
+dos-backend = cpu              # DOS 数值后端，cpu 或 gpu，与上述 SCF 后端独立选择。
+method = b3lyp                 # HF 或交换关联泛函。周期模式需与所选赝势、基组配合，例如 PBE 与 GTH-PBE。
+basis-set = 6-31G(d,p)         # 当前单体轨道的基组；程序对 periodic 默认 gth-szv，对 vertical-dscf 默认 aug-cc-pvdz。
+auxbasis = def2-universal-jkfit # 分子 SCF 密度拟合辅助基组；周期模式通常设 auto，按周期后端生成辅助基。
+threads = 4                    # 量化计算的 CPU 线程数，默认 4。
+grid-level = 3                 # DFT 积分网格级别，默认 3。应结合谱峰位置做网格收敛检查。
+conv-tol = 1e-10               # Hartree，本模板与 one-mol 一致以复用检查点。monomer-orbitals 和 vertical-dscf 单段省略时默认 1e-9。
+max-cycle = 100                # 每个 SCF 任务的迭代上限，默认 100。
+max-memory-mb = 24000          # PySCF 主机内存预算，MB；程序默认 4000。
+sigma = 0.05                   # eV，高斯展宽标准差。使用 KPM 时移除此项，改由矩阶数控制分辨率。
+# points = 2001                # 能量坐标轴的网格点数，最少 2；省略时由实现选取网格。
+# emin = -10                   # eV，输出能量轴下限；省略时按谱的范围确定。
+# emax = 5                     # eV，能量轴上限，须大于 emin。用于限定显示或输出的能量区间。
+# spin-degeneracy = 1          # 每个能级的自旋计数倍数，1 或 2；vertical-dscf 固定为 1。
+# element-projections = true   # 在 monomer-orbitals 或 periodic 模式按元素输出投影态密度。
+# block-size-frames = 5        # 周期或单体轨道的多帧谱按连续等间隔采样帧分块，给出逐能量的统计误差。
+output = results/dos           # DOS 输出目录。依据所选模式生成总谱、原始能级及启用的投影或统计结果。
+
+# 周期量化；kmesh 也用于周期性紧束缚网络。
+# kmesh = 2,2,2                # 沿倒格矢的三个正整数采样数；默认 1,1,1。vertical-dscf 使用 1,1,1。
+# kmesh-study = 1x1x1,2x2x2    # periodic 模式的收敛检查；至少两组逐步加密的网格，任一方向都不能变粗。
+# pseudo = gth-pbe             # 周期赝势名称，需与泛函、基组及元素配合。
+# precision = 1e-8             # PySCF 周期晶胞数值精度目标，默认 1e-8；与 SCF 的 conv-tol 分别控制。
+# max-atoms = 500              # 周期量化允许的最大晶胞原子数。超过时需显式提高上限，代码会使用完整晶胞。
+# periodic-reference = frame-vbm # 跨帧对齐的能量参考。frame-vbm 用帧内价带顶，cell-mean-local 用晶胞平均局域势，external 用外部表。
+# reference-file = reference.csv # 仅 external 时提供。CSV 含 frame、reference_ev，可加 manifest_sha256；每帧对应一个参考能量（eV）。
+# reference-label = vacuum     # 可选，为 external 参考命名并记入结果，例为真空能级。
+
+# 紧束缚模型；可对角化或用核多项式法（KPM）。
+# solver = diagonalization     # tight-binding 默认对角化。kpm 用 Chebyshev 矩和 Jackson 阻尼近似总谱。
+# site-projections = true      # 对角化时输出位点投影与参与度；KPM 模式只给总谱。
+# degeneracy-tol-ev = 1e-8     # eV，位点投影时用于归并近简并能级的容差；需要 site-projections=true。
+# kpm-moments = 128            # KPM 保留的矩数，至少 2；增加矩数提高谱分辨率和计算开销。
+# kpm-trace = stochastic       # KPM 用随机向量估计迹；exact 为确定性求迹，适用于较小模型的对照。
+# kpm-vectors = 16             # stochastic 模式的随机向量数，至少 2；增大会降低随机误差。
+# kpm-seed = 0                 # 随机估计迹使用的非负整数种子；exact 模式不需要。
+# kpm-bounds-ev = -8,8         # eV，KPM 缩放的能量界，要包住模型矩阵的谱界；省略时由代码估计。
+$end

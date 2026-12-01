@@ -1,0 +1,24 @@
+$device_source
+total_cpu = 32
+total_gpu = 8
+total_mem = 256GB
+$end
+$two-mol
+do = 1
+input = data/geometry.h5
+qc-engine = gpu-pyscf
+gpu-count = 8
+cpu-cores = 32
+threads = 4
+max-memory-mb = 24000
+method = b3lyp
+basis-set = 6-31G(d,p)
+auxbasis = def2-universal-jkfit
+grid-level = 3
+conv-tol = 1e-10
+max-cycle = 100
+transfer-integrals-method = POD2
+carriers = electron
+use-qmmm = true
+output = results/pairs
+$end

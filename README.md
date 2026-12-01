@@ -1,8 +1,90 @@
-# cube — 有机分子载流子输运计算软件
+![Wren](src/wren/assets/wren.svg)
 
-cube 面向有机分子晶体、非晶和聚合物的载流子输运研究。当前可用基础为下面的四语言通用 KMC、速率函数和真实体系验证；完整材料工作流正在规划中，现有 Python 分发名仍为 `universal-kmc`、命令仍为 `ukmc`。
+# Wren — 有机材料的电子结构与输运动力学
 
-[软件调研与证据](docs/research/README.md) · [输运理论契约](docs/research/transport-theory.md) · [cube 架构与实施路线](docs/plans/2026-11-05-cube-carrier-transport-design.md)
+Wren 集成分支为 `feat/wren`。首次使用可执行：
+
+```bash
+git clone --branch feat/wren https://github.com/Tiny-Cube/cube.git wren
+cd wren
+uv sync --locked --extra dos --extra dynamics --extra workflow --extra transport
+cmake -S . -B build/cmake -DCMAKE_BUILD_TYPE=Release -DPython3_EXECUTABLE="$PWD/.venv/bin/python"
+cmake --build build/cmake --parallel
+ctest --test-dir build/cmake --output-on-failure
+uv run --no-sync wren examples/dos/input
+```
+
+Wren 提供四语言通用 KMC、MD 帧提取、CPU/GPU 转移积分、冻结 MM 重组能、独立载流子 GPU KMC 及量化驱动的分子表面跳跃。
+态密度模块支持 PySCF 单体和周期晶胞的元素投影、垂直电离与电子添加能级分布，以及正交和非正交紧束缚模型。
+独立命令为 `wren-kmc`、`wren-transfer`、`wren-dos` 和 `wren-surface-hopping`。兼容入口可以读取原有 cube 控制文件和科学数据。
+
+[网页手册](https://wren-manual-tiny-cube.leguan12138.chatgpt.site) · [手册源码](docs/site/index.md) · [DOS 理论](docs/site/dos-theory.md) · [DOS 使用](docs/site/dos-guide.md) · [软件调研与证据](docs/research/README.md) · [输运理论契约](docs/research/transport-theory.md) · [cube 架构与实施路线](docs/plans/2026-11-05-cube-carrier-transport-design.md)
+
+## wren input 统一入口
+
+仓库根目录的 [input](input) 是统一维护的完整模板，每项参数均有中文注释。复制到算例目录后填写本体系的输入路径。模板预设每隔 20 帧提取一次，主入口的开关控制后续量化和动力学任务。
+
+提供可执行脚本 `wren`，默认读取 `$get_dimers_monomers/$one-mol/$two-mol/$reorganization-energy ... $end` 格式的 `input`。主模板从 GROMACS 的 TPR、GRO 和 XTC 读取拓扑、核对原子顺序并选帧，将完整单体坐标、按 core 距离筛选的 dimer，以及每个单体和 dimer 的 MM 邻居索引写入同一个 HDF5 文件。见 [提取模块手册与 Python API](docs/site/get-dimers-monomers.md) 和 [HDF5 格式](docs/hdf5-geometry.md)。支持 CPU/GPU 单体与 dimer 量化、DIPRO，以及 vacuum / 冻结 MM 静电嵌入四点法。原始数据路径已填入仓库根目录 `input`，可直接先做预检/提取：
+
+```bash
+uv sync --locked --extra workflow
+./wren input --plan
+./wren input --only get_dimers_monomers_fragments
+uv run --locked wren-xyz frame2000.mol8 --root ./mol/step20/geometry.h5 -o mol8.xyz
+uv run --locked xyz2gjf mol8.xyz mol8.gjf
+```
+
+[控制文件与所有字段说明](docs/cube-input.md)。实际 anneal_a 最后一帧已提取 100 个完整分子和 550 个 dimer，并与参考脚本逐项一致。`--resume` 复用选定且已实现阶段的一致成功结果；GPU 引擎需要安装 `quantum-cuda13` 可选依赖。
+
+`input` 最前面的 `$charge-carrier/$exciton/$surface-hopping` 是主模块，负责组织完整计算。下层子模块也有 `do`：`1` 独立请求执行，即使所有主模块关闭也有效；`0` 禁用该子模块；省略时由主模块自动调度。同一模块的多个请求只执行一次。本载流子分支已接通静态零场单粒子 Marcus KMC、扩散/迁移率张量和统计诊断；表面跳跃可用 Tully/LVC 模型，也可由 PySCF SA-CASSCF 提供逐步计算的分子能量、梯度和导数耦合。详见[入口路由](docs/cube-input.md#顶层计算入口与模块路由)与[分支开发说明](docs/development-branches.md)。
+
+独立单体示例（所有主模块均为 0，只有 one-mol 为 1）：`uv run --extra quantum wren examples/modules/input`。无需为调用基础功能开启载流子、激子或表面跳跃计算。
+
+主模块内可逐项选择 `get_dimers_monomers/one-mol/two-mol/reorganization-energy/kmc=0/1`。子模块本身 do 被注释时由主模块调度；若另设 do=1，仍是独立请求。完整字段和已有量化数据的接法见 [载流子流程](docs/charge-carrier.md)。
+
+无需量化即可运行验证例子：`uv run --extra transport wren examples/charge-carrier/input`。该示例使用合成周期链。[GPU KMC](docs/site/gpu-kmc.md) 支持同一入口、静态材料网络与独立随机轨迹。
+
+新增 `frame_step` 多帧提取和 `monomers-qmmm-cutoff` 单体环境簇，支持后续量化逐帧调度；真实轨迹 1980/2000 帧及断点续算结果见[多帧提取验证](runs/frame_extraction_2026-11-08/README.md)。
+
+GRO 三维簇查看器已迁至独立项目 [cube-view](https://github.com/Tiny-Cube/cube-view)，实现、uv 环境、测试和发布均在新仓库维护。查看器使用 `uv run cube-view structure.gro --cutoff 6 --open`，不依赖本项目。
+
+`cube input` 的小分子流程已在 RTX 5090 通过 CPU/GPU 对照，包括 DIPRO、GPU 梯度优化、vacuum 四点重组能及断点续算，见 [GPU 工作流实测](runs/cube_input_gpu_2026-11-07/README.md)。实际 MD 的全部量化任务尚未运行。
+
+新增冻结 MM 的 QM/MM 四点法：环境坐标、电荷固定，只优化 QM 分子；可从 GROMACS 帧自动选取完整邻近分子，或读取外部点电荷文件。CPU/GPU 优化、梯度、四点能量及续算已实测，见 [原静电模型验证](runs/qmmm_frozen_mm_2026-11-07/README.md)。现在另支持原 TPR 的 QM–MM LJ12-6 排斥/色散，根目录 `input` 已启用；见[范德华参数与异机导出](docs/cube-input.md#加入原力场的-qmmm-范德华作用)。未包含可极化 MM。
+
+通用 `$reorganization-energy` 支持显式态对、CPU PySCF 真空 S₀/S₁ 四点优化、冻结 MM 的基态电荷/自旋扇区、外部能量导入、振动模垂直梯度与双系综能隙分析。控制文件和输出定义见[重组能手册](docs/site/reorganization.md)。
+
+独立的 G16/GPU 同模型比较工具已完成小体系能量、梯度和完整四点法数值预检；2026-11-08 的真实 6 Å 材料计时提交时处于等待旧 CPU 任务的队列中，尚无加速倍数，见[对比范围与验证记录](runs/g16_gpu_qmmm_6A_2026-11-08/README.md)。
+
+## 新增：GPU 转移积分
+
+[理论公式、原始论文与使用方法](docs/transfer-integrals.md) · [RTX 5090 实测](runs/transfer_gpu_2026-11-06/README.md)
+
+提供收敛二聚体投影 DIPRO、中性 frozen-density 近似、受适用性检查约束的 ESID，以及明确标注单电子近似的 orbital GMH。支持空穴/电子与多轨道耦合块；SCF 失败不会输出伪有效参数。代码注释引用各方法原论文。量化依赖可选，通用 KMC 仍可独立安装。
+
+支持你指定的两阶段流程：**单体/dimer XYZ → 独立 PySCF 脚本 → `.chk` 输出 → TOML 控制文件与独立转移积分脚本 → JSON**。详见[完整使用说明](docs/pyscf-transfer-workflow.md)。CPU 示例：
+
+```bash
+uv run --locked --extra quantum python scripts/run_pyscf.py \
+  examples/quantum/ethylene_a.xyz examples/quantum/ethylene_b.xyz \
+  examples/quantum/ethylene_ab.xyz --output-dir examples/quantum/results
+uv run --locked --extra quantum python scripts/calculate_transfer.py examples/quantum/transfer.toml
+```
+
+第二阶段只读取已有结果，不重新运行 SCF。两阶段可分别选择 CPU/GPU，控制文件指定三份 checkpoint、计算方法、载流子和输出路径。标准 `.log` 通常没有完整轨道矩阵，不能替代 `.chk`。
+
+原有 XYZ 直接计算命令仍可使用：
+
+```bash
+uv sync --locked --extra quantum-cuda13
+uv run --locked --extra quantum-cuda13 wren-transfer \
+  --fragment-a examples/quantum/ethylene_a.xyz \
+  --fragment-b examples/quantum/ethylene_b.xyz \
+  --backend gpu --basis def2-svp --xc b3lyp \
+  --method dipro --method frozen_density --output build/transfer.json
+```
+
+CPU 使用 `--extra quantum` 和 `--backend cpu`。材料 KMC 可单独安装 `--extra transport-cuda13`。QM/MM 重组能使用 `wren input`，详见[冻结 MM 控制说明](docs/cube-input.md#冻结-mm-的-qmmm-四点法)。独立转移积分仍使用真空模型。
 
 ## 当前基础：通用 KMC
 
@@ -15,7 +97,7 @@ cube 面向有机分子晶体、非晶和聚合物的载流子输运研究。当
 只需要两个方法：
 
 ```python
-from universal_kmc import Engine
+from wren import Engine
 
 class Machine:
     def __init__(self):
@@ -40,34 +122,17 @@ for record in engine.run(max_steps=10000, until=1000.0):
 
 ## 安装、构建、验证
 
-需要 Python ≥ 3.11、uv；原生版本需要 C++17 编译器、Cargo/Rust、gfortran 与 ar。没有第三方运行时依赖。
+顶层构建使用 CMake 3.25+，编译 C++17、Fortran 和 Cargo/Rust，通过 uv 构建 Python 3.11+ 的 wheel。Linux 下按以下命令构建、测试和安装。Python 科学依赖采用项目锁文件。
 
 ```bash
-uv sync --locked
-uv run python examples/generic.py
-uv build                            # wheel + sdist
-
-uv run python scripts/build.py      # 三种原生版本、静态库和示例
-uv run python scripts/check.py      # 完整构建、全部测试、跨语言检查、打包
-```
-
-脚本默认使用 `c++` / `gfortran`，可通过 `CXX` / `FC` 指定兼容编译器。脚本的 Fortran 检查参数面向 gfortran；其他编译器可使用 CMake 或自行配置参数。`scripts/check.py` 默认把 uv 缓存放在系统临时目录；若直接运行 uv 遇到缓存目录无写权限，可设置 `UV_CACHE_DIR=/tmp/ukmc-uv-cache`。
-
-可选 CMake 构建 C++/Fortran（本机未实测；已验证的构建入口为上面的 scripts/build.py）：
-
-```bash
-cmake -S . -B build/cmake
-cmake --build build/cmake
+uv sync --locked --extra workflow --extra dos --extra transport --extra dynamics
+cmake -S . -B build/cmake -DCMAKE_BUILD_TYPE=Release -DPython3_EXECUTABLE="$PWD/.venv/bin/python"
+cmake --build build/cmake --parallel
 ctest --test-dir build/cmake --output-on-failure
+cmake --install build/cmake --prefix "$HOME/.local"
 ```
 
-运行通用回调示例：
-
-```bash
-./build/generic-cpp
-cargo run --manifest-path rust/Cargo.toml --release --example generic --offline
-./build/generic-fortran
-```
+`build/cmake/bin/` 提供三种原生 CLI 和通用排队示例。Python 包在 `build/cmake/dist/`。`cmake --build build/cmake --target wren_package` 同时生成 wheel 和源码包。其他选项、安装目录和下游 CMake 库接口见[安装手册](docs/site/installation.md)。
 
 ## 核心契约
 
@@ -98,9 +163,9 @@ A=\sum_i a_i(x),\quad \Delta t=-\log(u_1)/A,\quad P(i\mid x)=a_i(x)/A.
 
 ```bash
 uv run ukmc examples/two_state.kmc 10000 42 10 > build/python.csv
-./build/ukmc-cpp examples/two_state.kmc 10000 42 10 > build/cpp.csv
-cargo run --quiet --manifest-path rust/Cargo.toml --release --bin ukmc-rust -- examples/two_state.kmc 10000 42 10 > build/rust.csv
-./build/ukmc-fortran examples/two_state.kmc 10000 42 10 > build/fortran.csv
+./build/cmake/bin/ukmc-cpp examples/two_state.kmc 10000 42 10 > build/cpp.csv
+./build/cmake/bin/ukmc-rust examples/two_state.kmc 10000 42 10 > build/rust.csv
+./build/cmake/bin/ukmc-fortran examples/two_state.kmc 10000 42 10 > build/fortran.csv
 ```
 
 [文件格式](docs/format.md) · [算法与统计注意事项](docs/algorithm.md) · [参考来源与设计选择](docs/references.md) · [验证记录](docs/validation.md)
@@ -109,7 +174,7 @@ cargo run --quiet --manifest-path rust/Cargo.toml --release --bin ukmc-rust -- e
 
 检查涵盖：任意状态与动态事件、禁用事件、指数等待时间与分支概率、截止时间、吸收态、非法输入、跨语言轨迹、通用排队例子、两态时间占据、反应守恒、固定时间扩散和出生死亡解析结果。
 
-当前支持有限事件目录、分段恒定速率的 CTMC。持续随时间变化的 hazard、非指数等待时间、无限速率/Zeno 过程需要不同算法，不能直接套此内核。未实现 dependency graph/Fenwick tree 加速、MPI/GPU、通用检查点或 VOTCA 数据库导入。
+当前支持有限事件目录、分段恒定速率的 CTMC。持续随时间变化的 hazard、非指数等待时间、无限速率/Zeno 过程需要不同算法，不能直接套此内核。KMC 核心尚未实现 dependency graph/Fenwick tree 加速、MPI/GPU、通用检查点或 VOTCA 数据库导入；GPU 电子结构适配器为上述独立可选模块。
 
 默认 MINSTD 随机流主要用于四语言回归，可替换随机源；其周期和精度有限，长程生产模拟或并行独立流请接入合适的随机数生成器。Fortran 参数错误目前 `error stop 2`，其他版本分别使用异常或 `Result`。详见算法文档。
 

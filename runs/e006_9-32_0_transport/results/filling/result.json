@@ -1,0 +1,67 @@
+{
+  "schema": "wren-dos-1",
+  "mode": "gdma-thole",
+  "scope": "solid_carrier_site_energy_distribution",
+  "fingerprint": "e30efff07c8c9f3c481aba58a9c353aed07fbf237fa159f2af5f0ac5c7e10eb6",
+  "request": {
+    "settings": {
+      "mode": "gdma-thole",
+      "temperature": 300.0,
+      "inner-radius": 30.0,
+      "outer-radius": 50.0,
+      "output": "/home/yy/codex/e006-pod2-transport-iKoLvOSP/results/filling",
+      "frames": [
+        2000
+      ],
+      "input": "/home/yy/codex/e006-pod2-transport-iKoLvOSP/data/geometry.h5",
+      "site-energies": "/home/yy/codex/e006-pod2-transport-iKoLvOSP/data/site-energies.csv",
+      "cpu-cores": 1,
+      "gpu-count": 0
+    },
+    "source_sha256": {
+      "/home/yy/codex/e006-pod2-transport-iKoLvOSP/data/geometry.h5": "2a58ff13b991ce0dfb3e02cb1241b63d5eb78207b841d7627111f46355d56190",
+      "/home/yy/codex/e006-pod2-transport-iKoLvOSP/data/site-energies.csv": "64d86156cb2f3d2e5cbec127c51e78fa5598ae8a97a5cf21974143cd661e94ef"
+    },
+    "implementation_sha256": {
+      "site_dos.py": "df8711fe1f7041bbb19c9bdee45c232e12250abc6162cf6166d092726d22cd5f",
+      "filling.py": "6849b7f6495be066e2e8a474182b1e21d7f5bcdc218465f20e4af5dd09f0fa54",
+      "site_model.py": "bec85ad8c238f44cbb996ffb7036caf2c39759b9d499348dcda2d46a42f891c6",
+      "checkpoint_pool.py": "d5d3cd213683b047421e949e6c4d05afaa6211f40c24fbc8ab8a2a7f64ffb09b",
+      "thole.py": "825b1a6500e939d89bfc784f1e822855caa220909e990c0a5a58236abda60c31",
+      "thole_cpu.py": "4776008036c0d3bdfd559c3664fd5b7f9746a097248b474d02f9efb14502bb12",
+      "thole_gpu.py": "29c2d8a3cef45881dbb0110f916c76d014dbb87a196f0c591ef9ea6bae78de90",
+      "site_worker.py": "ddc5e064c74b2e3e5943c1a2369d340e0705d154a58db4c8b34ef8129d5cac15",
+      "embedding.cu": "19dd96e3e896f9a42334286928a37cb64c929e16a754518608abdb6fbd8befb9",
+      "resources.py": "f467ffe668cb900edc1004e874821adae7d2d6817c08769950c38c0d5e5a3cd6",
+      "control.py": "55125530ab33af7192866486ad4b5e071b863733a543c14c43765ea26ac23b9f"
+    }
+  },
+  "status": "completed",
+  "frame_count": 1,
+  "frames": [
+    2000
+  ],
+  "sites": 100,
+  "resources": {
+    "cpu_affinity": [
+      0
+    ],
+    "gpu_count": 0,
+    "cuda_visible_devices": ""
+  },
+  "electron_filling": {
+    "temperature_K": 300.0,
+    "gaussian_sigma_eV": 0.05,
+    "frame_volumes_cm3": {
+      "2000": 9.486826396625417e-20
+    },
+    "site_density_cm3": 1.0540932849321591e+21,
+    "EF_at_peak_eV": -3.689694071977592,
+    "peak_Cfill_F_cm3": 406.4169019262738
+  },
+  "elapsed_seconds": 1.387676214799285,
+  "output_sha256": {
+    "electron-filling.csv": "1b193cae9e790c76282132aab3c9d0b895377aa3d73e3514f57bc3e91ef03168",
+    "electron-filling.png": "9a5649965f82cfcb6dadf926c7ba89531ba5405163e18f5ce1bd6807afde7f1f"
+  }
+}

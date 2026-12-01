@@ -1,0 +1,22 @@
+$device_source
+total_cpu = 4
+total_gpu = 8
+total_mem = 32GB
+$end
+$one-mol
+do = 1
+input = data/geometry.h5
+molecules = 1
+use-qmmm = true
+qc-engine = gpu-pyscf
+gpu-count = 1
+threads = 4
+method = b3lyp
+basis-set = 6-31G(d,p)
+auxbasis = def2-universal-jkfit
+grid-level = 3
+conv-tol = 1e-10
+max-cycle = 100
+max-memory-mb = 24000
+output = results/one-mol
+$end
