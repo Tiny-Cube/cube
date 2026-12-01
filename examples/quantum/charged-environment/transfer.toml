@@ -1,0 +1,20 @@
+schema_version = 1
+[input]
+fragment_a = "../../../build/charged-benzene/qc/A.chk"
+fragment_b = "../../../build/charged-benzene/qc/B.chk"
+dimer = "../../../build/charged-benzene/qc/AB.chk"
+
+[calculation]
+backend = "cpu"
+methods = ["dipro"]
+carriers = ["hole", "electron"]
+
+[orbitals.hole]
+a = [20, 21]
+b = [20, 21]
+[orbitals.electron]
+a = [22, 23]
+b = [22, 23]
+
+[output]
+file = "../../../build/charged-benzene/wren-transfer.json"

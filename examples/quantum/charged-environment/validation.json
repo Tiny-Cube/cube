@@ -1,0 +1,58 @@
+{
+  "pyscf_version": "2.15.0",
+  "formal_mm_charge_e": 1.0,
+  "checkpoint_AO_Fock_residual_hartree": {
+    "fragment_a": 4.339980819167977e-09,
+    "fragment_b": 3.102178069980255e-09,
+    "dimer": 9.161345460029224e-09
+  },
+  "reference_fragment": "vacuum A at the same intramolecular geometry, translated with B",
+  "channels": {
+    "hole": {
+      "subspace_overlap_singular_values": {
+        "A": [
+          0.9997935588788512,
+          0.9995081190104518
+        ],
+        "B": [
+          0.9999823141150161,
+          0.9999744918978012
+        ]
+      },
+      "z_odd_eigenweights": {
+        "A": [
+          0.9996627432551682,
+          0.9996867446685519
+        ],
+        "B": [
+          0.9999675036014867,
+          0.9999678390164454
+        ]
+      },
+      "max_singular_value_difference_Wren_meV": 4.508106172806947e-05
+    },
+    "electron": {
+      "subspace_overlap_singular_values": {
+        "A": [
+          0.9997730664375706,
+          0.999633908977905
+        ],
+        "B": [
+          0.9999805677420205,
+          0.9999760689413044
+        ]
+      },
+      "z_odd_eigenweights": {
+        "A": [
+          0.9996215139958764,
+          0.999647480213007
+        ],
+        "B": [
+          0.9999640161510115,
+          0.9999642925642044
+        ]
+      },
+      "max_singular_value_difference_Wren_meV": 8.029034742662589e-05
+    }
+  }
+}

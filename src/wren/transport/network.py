@@ -4,7 +4,9 @@ import re
 import numpy as np
 
 from wren.models import Edge
-from wren.rates import KB, HBAR, marcus
+from wren.rates import KB, HBAR
+from .xtp_rates import (DEFAULT_PAIR_MODEL, XTP_KB_EV_K, XTP_HBAR_EV_S, directional_inner_ev,
+                        marcus_log_rate, pair_reorganization)
 
 
 def _identity(value):
@@ -45,6 +47,19 @@ def validate_network(data, carriers):
                 raise ValueError(f'missing {carrier} site free energy; uniform energies must be explicit')
             energies[carrier].append(_real(site['free_energy_ev'][carrier],'site free energy'))
     if len(set(ids))!=len(ids):raise ValueError('duplicate site IDs')
+    provenance = data.get('provenance')
+    if isinstance(provenance, dict) and 'site_four_point_relaxation_ev' in provenance:
+        terms = provenance['site_four_point_relaxation_ev']
+        if not isinstance(terms, dict) or set(terms) != set(ids):
+            raise ValueError('four-point comparison requires relaxation terms for each network site')
+        for identity, site in terms.items():
+            for carrier in carriers:
+                row = site.get(carrier) if isinstance(site, dict) else None
+                if not isinstance(row, dict):
+                    raise ValueError(f'missing four-point comparison terms for {identity}/{carrier}')
+                for key in ('charged_relaxation', 'neutral_relaxation'):
+                    if _real(row.get(key), f'{identity}/{carrier}/{key}') < -1e-5:
+                        raise ValueError(f'invalid four-point relaxation for {identity}/{carrier}/{key}')
     index={name:i for i,name in enumerate(ids)}
     seen=set();pair_ids=set();records=[]
     for pair in pairs:
@@ -69,29 +84,63 @@ def validate_network(data, carriers):
             if carrier not in pair['coupling_ev'] or carrier not in pair['reorganization_ev']:
                 raise ValueError(f'missing {carrier} coupling/reorganization for pair {identity}; missing is not zero')
             _real(pair['coupling_ev'][carrier],'coupling')
-            _real(pair['reorganization_ev'][carrier],'pair reorganization',positive=True)
+            value = pair['reorganization_ev'][carrier]
+            if isinstance(value, dict):
+                if set(value) != {'forward', 'reverse'}:
+                    raise ValueError('directional reorganization requires forward and reverse')
+                forward, reverse = (_real(value[k], 'pair reorganization', positive=True) for k in ('forward', 'reverse'))
+                pair_reorganization(forward, reverse, DEFAULT_PAIR_MODEL, identity)
+            else:
+                _real(value, 'pair reorganization', positive=True)
         records.append((pair,i,j,displacement))
     return ids,np.asarray(positions),energies,records
 
 
-def build_rates(data,carrier,temperature):
+def select_archived_model(data, carriers, model=None):
+    """Resolve an imported network in place, before it is fingerprinted and written."""
+    validate_network(data, carriers)
+    provenance = data.get('provenance', {})
+    terms = provenance.get('site_four_point_relaxation_ev') if isinstance(provenance, dict) else None
+    if model is None and terms is None:
+        return
+    selected = model or DEFAULT_PAIR_MODEL
+    for pair in data['pairs']:
+        for carrier in carriers:
+            value = pair['reorganization_ev'][carrier]
+            if terms is not None:
+                a, b = str(pair['source']), str(pair['target'])
+                forward, reverse = directional_inner_ev(terms[a][carrier], terms[b][carrier])
+            elif isinstance(value, dict):
+                forward, reverse = value['forward'], value['reverse']
+            elif selected == DEFAULT_PAIR_MODEL:
+                raise ValueError(f'{pair["id"]}: directional model needs both lambdas or site four-point terms')
+            elif selected == 'four-point-equivalent':
+                raise ValueError(f'{pair["id"]}: equivalence check needs both lambdas or site four-point terms')
+            else:
+                continue
+            pair['reorganization_ev'][carrier] = pair_reorganization(forward, reverse, selected, pair['id'])
+    if isinstance(provenance, dict):
+        data.setdefault('provenance', provenance)['pair_reorganization_model'] = selected
+
+
+def prepare_rates(data,carrier,temperature,exact_max_sites=512):
     ids,positions,energies,pairs=validate_network(data,[carrier])
     if not math.isfinite(temperature) or temperature<=0:raise ValueError('positive temperature required')
     energy=np.asarray(energies[carrier])
-    kt=KB*temperature
-    weights=np.exp(-(energy-energy.min())/kt)
-    equilibrium=weights/weights.sum()
-    if np.any(equilibrium==0):raise ValueError('Boltzmann probabilities underflow; this energy range is not supported in double precision')
+    directional = any(isinstance(p['reorganization_ev'][carrier], dict) for p, *_ in pairs)
+    kt = (XTP_KB_EV_K if directional else KB) * temperature
+    hbar = XTP_HBAR_EV_S if directional else HBAR
     edges=[];rows=[];images=[]
     for pair,i,j,d in pairs:
-        coupling=float(pair['coupling_ev'][carrier]);lam=float(pair['reorganization_ev'][carrier])
+        coupling=float(pair['coupling_ev'][carrier])
+        value = pair['reorganization_ev'][carrier]
         delta=float(energy[j]-energy[i])
         logs=[]
         for sign,source,target in ((1,i,j),(-1,j,i)):
+            lam = value['forward' if sign == 1 else 'reverse'] if isinstance(value, dict) else value
             try:
-                rate=marcus(coupling,lam,sign*delta,temperature)
-                log_rate=(-math.inf if coupling==0 else math.log(2*math.pi/HBAR)+2*math.log(abs(coupling))
-                          -.5*math.log(4*math.pi*lam*kt)-(sign*delta+lam)**2/(4*lam*kt))
+                log_rate = marcus_log_rate(coupling, lam, sign*delta, kt, hbar)
+                rate = math.exp(log_rate)
             except OverflowError as exc:
                 raise ValueError('Marcus parameters/rates exceed floating-point range') from exc
             logs.append(log_rate)
@@ -102,7 +151,7 @@ def build_rates(data,carrier,temperature):
                          'coupling_ev':coupling,'reorganization_ev':lam,'delta_g_ev':sign*delta,
                          'rate_s_1':rate,'log_rate_s_1':None if not math.isfinite(log_rate) else log_rate,
                          'zero_coupling':coupling==0,'underflow':coupling!=0 and rate==0})
-        if coupling and abs((logs[0]-logs[1])+delta/kt)>1e-8*max(1.,abs(delta/kt)):
+        if not directional and coupling and abs((logs[0]-logs[1])+delta/kt)>1e-8*max(1.,abs(delta/kt)):
             raise RuntimeError('Marcus detailed-balance check failed')
     adjacency=[[] for _ in ids]
     for n,edge in enumerate(edges):
@@ -125,7 +174,22 @@ def build_rates(data,carrier,temperature):
     if len(labels)!=len(ids) or len(backward)!=len(ids):
         raise ValueError('positive-rate network is disconnected; choose a connected component explicitly')
     rank=int(np.linalg.matrix_rank(np.asarray(cycles,dtype=float))) if cycles and np.any(cycles) else 0
-    return ids,edges,rows,equilibrium,rank
+    mobility = reference = None
+    if directional:
+        from .response import stationary_response
+        pi, mobility, reference = stationary_response(len(ids), edges, rows, kt, rank,
+                                                      diffusion=len(ids) <= exact_max_sites)
+    else:
+        weights = np.exp(-(energy - energy.min()) / kt)
+        pi = weights / weights.sum()
+        if np.any(pi == 0):
+            raise ValueError('Boltzmann probabilities underflow in double precision')
+    return ids, edges, rows, pi, rank, mobility, reference
+
+
+def build_rates(data, carrier, temperature):
+    """Return the ready-to-sample graph, stationary weights, and periodic rank."""
+    return prepare_rates(data, carrier, temperature)[:5]
 
 
 def exact_diffusion(sites,edges,pi,max_sites=512):

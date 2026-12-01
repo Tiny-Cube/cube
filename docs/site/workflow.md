@@ -3,30 +3,119 @@
 `wren input` 解读 `$section ... $end` 控制文件。所有相对路径以控制文件所在目录为基准。
 `--plan` 只检查配置、显示任务选择，不读取轨迹、执行 SCF 或探测 GPU。
 
+仓库根目录的 `input` 以 GROMACS 为 MD 输入。以下是其中的提取段，所有距离单位为 Å。
+
 ```text
-$get_dimers_monomers
+$get_dimers_monomers_fragments
 do = 1
 tpr = ../anneal_a.tpr
 gro = ../anneal_a_fix.gro
 xtc = ../anneal_a.xtc
-frame = -1
-frame_step = 20
-dimers_cutoff = 6
 fragment-file = ../core.txt
-monomers-qmmm-cutoff = 6
-output = mol
+frame = 0
+frame_step = 20
+dimers_cutoff = 5
+fragments_cutoff = 6
+monomers-qmmm-cutoff = 5
+dimers-qmmm-cutoff = 6
 format = hdf5
+output = ./mol/step20/geometry.h5
 $end
 ```
 
-`frame=-1` 仅取最后一帧；否则从给定起始帧开始按 `frame_step` 提取到轨迹末尾。
-`fragment-file` 用分子内部从 1 开始的编号定义 core。dimer 判据为两个 core 的最短原子距离严格小于阈值。
-QM/MM 环境判据为完整中央分子与完整邻居分子的最短全原子距离，选中后保留整个邻居及周期镜像。
+TPR 提供拓扑和分子类型，GRO 核对原子顺序，XTC 提供选中帧的坐标、晶胞与时间。`frame=0` 从首帧开始每 20 帧提取一次，`frame=-1` 只取末帧。`core.txt` 用分子内从 1 开始的编号定义片段。dimer 按两个分子各自片段并集的最短原子距离筛选，MM 环境按完整分子的最短原子距离筛选。
 
-默认输出为 `mol/geometry.wren.h5`，含每个选中帧的单体坐标、dimer 和各自的 MM 索引。用 `wren-xyz frame2000.mol8 --root mol -o mol8.xyz` 导出指定单体，用 `xyz2gjf mol8.xyz mol8.gjf` 转为 Gaussian 输入。兼容输出可显式指定 `format = xyz`。
-提取要求同种中性完整分子和一致的分子内原子顺序。
+运行 `wren input --plan` 核对路径和任务，`wren input` 执行提取。对本例的输出，可用 `wren-xyz frame0.mol1 --root ./mol/step20/geometry.h5 -o mol1.xyz` 取出首帧的 1 号分子。位点、分子对、片段与 MM 镜像的存储方式见[提取模块手册](get-dimers-monomers.md)。
 
-## 从 LAMMPS data 和 dump 提取
+## 模块独立与主流程
+
+主模块 `$charge-carrier`、`$surface-hopping`、`$density-of-states` 组织各自子模块。
+子模块 `do=1` 独立请求运行；`do=0` 禁用；省略时由主流程组织，多个请求只运行一次。
+主模块显式要求某子模块、而子模块显式关闭时会在科学计算前报冲突。
+
+```text
+$density-of-states
+do = 1
+$end
+$dos
+mode = monomer-orbitals
+input = mol/geometry.wren.h5
+qc-engine = pyscf
+method = b3lyp
+basis-set = 6-31G(d,p)
+sigma = 0.05
+output = results/dos
+$end
+```
+
+DOS 当前要求先存在提取清单，可独立调用；不隐式替换已有材料的量化设置。
+`--resume` 只复用输入、实现指纹及产物哈希一致的成功结果；失败任务请用新目录，
+不能把存在旧输出当作已完成。
+
+## 显式冻结簇输入
+
+重组能模块可分别引用带区域、冻结标记和稳定原子编号的 Extended XYZ，含类型和电荷的拓扑 JSON，以及可选的 LJ 力场 JSON。目录示例和计算入口见[重组能](reorganization.md)。GDMA 多极环境仍待接入。
+
+(device-source)=
+## 用 `$device_source` 分配单节点资源
+
+下例演示在已经申请的资源内划分单体和二聚体任务。把两段中的归档路径替换成实际文件即可独立运行。
+
+```ini
+$device_source
+total_cpu = 64
+total_gpu = 8
+total_mem = 256GB
+$end
+
+$one-mol
+do = 1
+input = ./mol/step20/geometry.h5
+qc-engine = gpu-pyscf
+gpu-count = 4
+threads = 4
+max-memory-mb = 12000
+$end
+
+$two-mol
+do = 1
+input = ./mol/step20/geometry.h5
+qc-engine = gpu-pyscf
+gpu-count = 8
+threads = 4
+max-memory-mb = 16000
+transfer-integrals-method = DIPRO
+$end
+```
+
+| 阶段 | 并发任务上限 | 逻辑 CPU 需求 | PySCF 主机内存预算合计 |
+|---|---:|---:|---:|
+| 单体 | 4 个单体 | 16 | 48 GB |
+| 二聚体 | 8 个分子对 | 32 | 128 GB |
+
+`$one-mol` 和 `$two-mol` 各自接受 `use-qmmm = true`。单体从 HDF5 的 `neighbors/monomer` 取得此分子的环境，分子对从 `neighbors/dimer` 取得这一对的环境。Wren 按帧读取邻居、原子电荷和周期镜像，对 QM 与 MM 坐标作相同平移，然后在这个冻结点电荷场中计算单点。打开单体开关需要带电荷及邻居索引的 HDF5。中性单体的一次 SCF 给出中性态的能量和轨道，要构造充电能还需要相应带电态的能量。气相 DOS 检查点池会区分嵌入态与真空态。
+
+DIPRO 使用同一个分子对外场中的 A、B、AB 三个单点。选择 `transfer-integrals-method = POD2` 时，只计算完整 AB 的一个单点，计算中的原子分块取自 HDF5 里的两个完整分子。在原始 AO 基组中，对每个片段分别解 $F_{AA} C_A=S_{AA} C_A\varepsilon_A$ 和 B 的对应方程。每一对所选轨道的交叠为 $s=c_A^\mathsf T S_{AB}c_B$，裸矩阵元为 $h=c_A^\mathsf T F_{AB}c_B$。Wren 按下式给出有效耦合
+
+$$
+J=\frac{h-s(\varepsilon_A+\varepsilon_B)/2}{1-s^2}.
+$$
+
+空穴和电子分别选片段块的占据、未占据前沿轨道。近简并轨道按已有的前沿轨道容差一起保留，结果 JSON 给出逐轨道对的耦合矩阵，单态 KMC 的 CSV 要求该通道有唯一标量。对共价片段，片段占据数使用 VOTCA 的中性参考规则（核电荷和除以二再四舍五入），需要结合轨道空间分布确认其物理含义。使用单独的 `wren-transfer` 时，可只给 `[input].dimer` 检查点并用 `[fragments].a_atoms`、`b_atoms` 显式指定原子（从 1 起算），其余桥联原子保留在 AB 的 SCF 中。单对总耗时记录在 `workflow.json`，多卡并行针对不同分子对。[VOTCA 的 POD2 实现](https://www.votca.org/xtp/transport_theory.html#pod2) · [Ghan 等，JCTC 2020](https://doi.org/10.1021/acs.jctc.0c00887)
+
+零场材料 KMC 用 $\Delta G_{ij}=G_j-G_i$ 分别计算正反向 Marcus 速率。`site-energy-model = four-point-adiabatic` 使用单体绝热充电能。选择 `dos` 并指定 `site-energies = site-energies.csv` 时，Wren 按帧、时间和分子编号匹配固态位点能，电子取 $G_i=-\mathrm{EA}_i$，空穴取 $G_i=+\mathrm{IE}_i$。这些模型近似指定温度下的位点自由能。耦合计算中片段块的轨道能用于求 $J$，不直接充当热力学位点能。显式 `uniform` 供等能基准使用。逐方向的 `delta_g_ev` 和速率写入 `electron_rates.json` 或 `hole_rates.json`。
+
+收敛 SCF 的最后一次对角化与最终密度重建的 Fock 算符可能有微小差异。嵌入工作流在原始 AO 残差超过 10⁻⁶ Hartree 时检查占据–虚轨道块（最大元素 ≤ 10⁻⁶ Hartree），再对最终 Fock 对角化。要求各本征值变化 ≤ 10⁻⁵ Hartree、占据空间旋入原虚空间的 Frobenius 范数 ≤ 10⁻⁴，最后复核 AO 残差 ≤ 10⁻⁶ Hartree。超限会报错，实测残差记录在转移积分结果中，原始轨道保存在检查点中。
+
+同一帧各独立任务按输入顺序轮流分给工作进程。每个 GPU 进程绑定一张可见卡和 `threads` 个逻辑 CPU，单次 SCF 在一个进程内完成。有多少独立任务就最多启动多少进程。缺少的片段检查点先按唯一单体生成，dimer 完成后按原顺序输出 CSV。`workflow.json` 中每个已分发的任务记录 CPU 编号，GPU 任务另记录 CUDA 可见设备与 PCI 地址。两阶段依次执行，8 张卡可以重复使用。
+
+采用 CPU PySCF 时可设 `qc-engine=pyscf`、`gpu-count=0`、`cpu-cores=32`、`threads=4`，每帧可并行 8 个独立分子或分子对。省略 `cpu-cores` 时 CPU 模式每次运行一个任务，GPU 模式按卡数为每个任务预留线程。`$dos` 的 `gdma-thole` 模式沿用 `gpu-count` 和 `cpu-cores`，按位点分卡。重组能、KMC、表面跳跃等也处在整个工作流的资源范围内，分子任务的并行开关适用于 `$one-mol` 与 `$two-mol`。
+
+`total_mem` 是主机内存，1 GB = 1000 MB，1 GiB = 2³⁰ 字节。启动前检查同时活跃的量化任务的 `max-memory-mb` 之和；运行中每秒采样工作进程组的比例驻留内存（PSS），超额终止并报错。Python、CUDA 主机侧和 I/O 也需要内存，设置时宜在 SCF 预算之上留出空间。Slurm 的 `--mem` 提供作业级内存分配和集群配置的硬限制。CUDA 显存在每张卡上独立管理。
+
+在 `gpu-sui` 上从 `~/codex` 下的计算目录提交。双卡测试在 sbatch 脚本中使用 `--nodes=1`、`--ntasks=1`、`--cpus-per-task=4`、`--gres=gpu:5090:2` 和 `--mem=16G`，相应模块设 `gpu-count=2`、`threads=2`。在作业内执行 `srun wren input`，Wren 沿用调度器分配的设备。先用 `wren input --plan` 查看各阶段的 `resource_requests`，该命令可在无 GPU 的主机上执行。实际运行还会检查 Slurm 配额和 Linux 可用 CPU。
+
+## 附录：已有 LAMMPS 输入参考
 
 ```text
 $get_dimers_monomers
@@ -65,33 +154,4 @@ uv run --locked --extra workflow wren examples/lammps/input
 uv run --locked --extra workflow wren-dos examples/lammps/dos.toml
 ```
 
-首帧的 dimer `7_19_img_0_-1_0` 由分子 7 和沿 −b 平移的分子 19 组成，两个 core 原子的距离为 1.382932 Å。两帧的物理时间为 0 和 0.1 ps。该示例的 HF/STO-3G 轨道 DOS 积分为每个 HF 分子 12 个自旋态。对首帧的独立 GROMACS TPR/GRO/XTC 输入，测试逐项比较了镜像、二聚体几何和冻结邻居电荷位置，坐标容差为 0.00002 Å。邻居编号写在 `clusters.csv`，原子电荷来自原始拓扑。QM/MM 的 `mm-source=manifest, mm-vdw=none` 可按同一原始文件哈希恢复 LAMMPS 静电环境。LAMMPS pair style、混合规则和 Pair/PairIJ Coeffs 目前没有转换，`mm-vdw=tpr` 需要真实 GROMACS TPR。带色散排斥的 LAMMPS 模型可用显式分离的坐标、拓扑和完整 LJ 参数输入。[冻结 QM/MM 输入](reorganization.md)
-
-## 模块独立与主流程
-
-主模块 `$charge-carrier`、`$surface-hopping`、`$density-of-states` 组织各自子模块。
-子模块 `do=1` 独立请求运行；`do=0` 禁用；省略时由主流程组织，多个请求只运行一次。
-主模块显式要求某子模块、而子模块显式关闭时会在科学计算前报冲突。
-
-```text
-$density-of-states
-do = 1
-$end
-$dos
-mode = monomer-orbitals
-input = mol/geometry.wren.h5
-qc-engine = pyscf
-method = b3lyp
-basis-set = 6-31G(d,p)
-sigma = 0.05
-output = results/dos
-$end
-```
-
-DOS 当前要求先存在提取清单，可独立调用；不隐式替换已有材料的量化设置。
-`--resume` 只复用输入、实现指纹及产物哈希一致的成功结果；失败任务请用新目录，
-不能把存在旧输出当作已完成。
-
-## 显式冻结簇输入
-
-重组能模块可分别引用带区域、冻结标记和稳定原子编号的 Extended XYZ，含类型和电荷的拓扑 JSON，以及可选的 LJ 力场 JSON。目录示例和计算入口见[重组能](reorganization.md)。GDMA 多极环境仍待接入。
+首帧的 dimer `7_19_img_0_-1_0` 由分子 7 和沿 −b 平移的分子 19 组成，两个 core 原子的距离为 1.382932 Å。两帧的物理时间为 0 和 0.1 ps。该示例的 HF/STO-3G 轨道 DOS 积分为每个 HF 分子 12 个自旋态。对首帧的独立 GROMACS TPR/GRO/XTC 输入，测试逐项比较了镜像、二聚体几何和冻结邻居电荷位置，坐标容差为 0.00002 Å。单体邻居编号和镜像写在 HDF5 的 `neighbors/monomer` 表，原子电荷来自原始拓扑。QM/MM 的 `mm-source=manifest, mm-vdw=none` 可按同一原始文件哈希恢复 LAMMPS 静电环境。LAMMPS pair style、混合规则和 Pair/PairIJ Coeffs 目前没有转换，`mm-vdw=tpr` 需要真实 GROMACS TPR。带色散排斥的 LAMMPS 模型可用显式分离的坐标、拓扑和完整 LJ 参数输入。[冻结 QM/MM 输入](reorganization.md)

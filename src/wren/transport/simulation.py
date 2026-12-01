@@ -75,7 +75,7 @@ def _fit(grid,covariance,start):
     return .5*np.einsum('t,tij->ij',x,covariance[start:])/float(x@x)
 
 
-def analyze(grid,positions,temperature,fit_start,relative_target,rank):
+def analyze(grid,positions,temperature,fit_start,relative_target,rank,*,einstein=True):
     n=len(positions)
     if n<4:return {'status':'partial','reason':'at_least_four_trajectories_required_for_uncertainty'}
     mean=positions.mean(axis=0)
@@ -99,15 +99,28 @@ def analyze(grid,positions,temperature,fit_start,relative_target,rank):
     converged=relative_uncertainty<=relative_target and window_change<=relative_target
     if np.linalg.eigvalsh(tensor).min() < -3*float(np.linalg.norm(sem)):converged=False
     reason='within_requested_diagnostics' if converged else 'increase_duration_or_trajectories'
-    if rank==0:converged=True;reason='bounded_network_no_unbounded_transport'
-    conversion=1e4/(KB*temperature)
-    return {'status':'completed' if converged else 'partial','reason':reason,
+    result = {'status':'completed' if converged else 'partial','reason':reason,
             'diffusion_tensor_m2_s':tensor.tolist(),'diffusion_tensor_sem_m2_s':sem.tolist(),
-            'einstein_mobility_tensor_cm2_Vs':(tensor*conversion).tolist(),
-            'mobility_tensor_sem_cm2_Vs':(sem*conversion).tolist(),
             'uncertainty_method':'trajectory jackknife; componentwise 1.96*SEM, norm diagnostic is not a simultaneous confidence region',
             'mean_displacement_m':mean.tolist(),'covariance_m2':covariance.tolist(),
             'fit_start_fraction':fit_start,'fit_start_index':start,
             'relative_95ci_norm':relative_uncertainty,'late_window_relative_change':window_change,
             'relative_target':relative_target,'periodic_transport_rank':rank,
             'note':'finite-window zero-field estimator; diagnostics do not prove material convergence'}
+    if rank == 0:
+        # With no lattice translation on any cycle, displacement is bounded.
+        # A transient covariance slope can be nonzero even in a closed dimer.
+        fit_fields = ('diffusion_tensor_m2_s', 'diffusion_tensor_sem_m2_s',
+                      'relative_95ci_norm', 'late_window_relative_change', 'uncertainty_method')
+        result['finite_window_fit'] = {key: result.pop(key) for key in fit_fields}
+        result.update(status='completed', reason='bounded_network_no_unbounded_transport',
+                      diffusion_tensor_m2_s=np.zeros((3, 3)).tolist(),
+                      diffusion_tensor_sem_m2_s=np.zeros((3, 3)).tolist(),
+                      uncertainty_method='exact zero from bounded displacement',
+                      note='Finite-window estimates and their uncertainties are in finite_window_fit.')
+    if einstein:
+        conversion = 1e4 / (KB * temperature)
+        for fit in ([result, result['finite_window_fit']] if rank == 0 else [result]):
+            fit['einstein_mobility_tensor_cm2_Vs'] = (np.asarray(fit['diffusion_tensor_m2_s']) * conversion).tolist()
+            fit['mobility_tensor_sem_cm2_Vs'] = (np.asarray(fit['diffusion_tensor_sem_m2_s']) * conversion).tolist()
+    return result

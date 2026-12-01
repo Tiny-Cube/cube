@@ -39,10 +39,12 @@ def calculate_transfer(fragment_a, fragment_b, *, config=None, methods=('dipro',
                        orbital_indices=None):
     """Compute couplings; explicit orbital_indices map carrier -> (A indices, B indices).
 
-    Orbital indices are zero-based, in each isolated fragment's own MO order.
+    Orbital indices are zero-based in the isolated fragment MO order for DIPRO
+    and in the fragment Fock-block eigenvalue order for POD2.
     Default near-degenerate HOMO/LUMO manifolds are selected together. Coupling
     blocks are returned without compressing them into an ambiguous scalar rate.
-    Fragments are neutral closed-shell molecules; unsupported open shells fail.
+    The supermolecule is neutral and closed-shell. POD2 uses its AO blocks
+    directly. The other methods also require neutral closed-shell monomers.
     No coordinates are optimized, and no external MM embedding is implied.
     """
     started = time.perf_counter()
@@ -91,10 +93,7 @@ def calculate_transfer(fragment_a, fragment_b, *, config=None, methods=('dipro',
             raise ValueError('ghost atoms are not supported in this isolated-fragment basis convention')
         return mol
 
-    ma, mb, md = molecule(a), molecule(b), molecule(a+b)
-    na, nb = ma.nao_nr(), mb.nao_nr()
-    if md.nao_nr() != na+nb or md.aoslice_by_atom()[len(a)-1, 3] != na:
-        raise ValueError('fragment/dimer AO mapping is inconsistent')
+    md = molecule(a+b)
 
     def mean_field(mol):
         mf = mol.RHF() if config.xc.lower() == 'hf' else mol.RKS(xc=config.xc)
@@ -123,11 +122,17 @@ def calculate_transfer(fragment_a, fragment_b, *, config=None, methods=('dipro',
                               'class': type(mf).__module__+'.'+type(mf).__name__}
         return mf
 
-    mfa, mfb = run(ma, 'fragment_a'), run(mb, 'fragment_b')
+    mfa = mfb = None
+    if methods != ('pod2',):
+        ma, mb = molecule(a), molecule(b)
+        na, nb = ma.nao_nr(), mb.nao_nr()
+        if md.nao_nr() != na+nb or md.aoslice_by_atom()[len(a)-1, 3] != na:
+            raise ValueError('fragment/dimer AO mapping is inconsistent')
+        mfa, mfb = run(ma, 'fragment_a'), run(mb, 'fragment_b')
     need_dimer = any(m != 'frozen_density' for m in methods)
     mfd = run(md, 'dimer') if need_dimer else mean_field(md)
     s = xp.asarray(mfd.get_ovlp())
-    if not bool(xp.allclose(s[:na, :na], xp.asarray(mfa.get_ovlp()), atol=1e-11, rtol=1e-10)) or not bool(xp.allclose(s[na:, na:], xp.asarray(mfb.get_ovlp()), atol=1e-11, rtol=1e-10)):
+    if mfa is not None and not (xp.allclose(s[:na, :na], xp.asarray(mfa.get_ovlp()), atol=1e-11, rtol=1e-10) and xp.allclose(s[na:, na:], xp.asarray(mfb.get_ovlp()), atol=1e-11, rtol=1e-10)):
         raise ValueError('isolated and dimer AO metrics do not match')
     operators = {}
     if need_dimer:
@@ -155,11 +160,13 @@ def calculate_transfer(fragment_a, fragment_b, *, config=None, methods=('dipro',
 
 def _evaluate_transfer(mfa, mfb, mfd, operators, s, *, config, methods, carriers,
                        assume_equivalent, orbital_indices, xp, scf_records, timings,
-                       started, device, gpu_runtime, a, b, ao_order=None):
+                       started, device, gpu_runtime, a, b, ao_order=None, atom_groups=None):
     """Shared projection algebra for live SCF and saved complete MO data."""
     from pyscf.data.nist import HARTREE2EV
     md = mfd.mol
-    na, nb = mfa.mol.nao_nr(), mfb.mol.nao_nr()
+    legacy_methods = tuple(m for m in methods if m != 'pod2')
+    if legacy_methods:
+        na, nb = mfa.mol.nao_nr(), mfb.mol.nao_nr()
     need_dimer = any(m != 'frozen_density' for m in methods)
 
     def sync():
@@ -187,7 +194,7 @@ def _evaluate_transfer(mfa, mfb, mfd, operators, s, *, config, methods, carriers
 
     output = {}
     max_projection_residual = 0.0
-    for carrier in carriers:
+    for carrier in carriers if legacy_methods else ():
         explicit = None if orbital_indices is None else orbital_indices.get(carrier)
         ia, ca = select(mfa, carrier, None if explicit is None else explicit[0])
         ib, cb = select(mfb, carrier, None if explicit is None else explicit[1])
@@ -201,7 +208,7 @@ def _evaluate_transfer(mfa, mfb, mfd, operators, s, *, config, methods, carriers
             eff, orthogonalizer, eigenvalues = lowdin(h, overlap)
             projected[name], effective[name] = h, eff
         results = {}
-        for method in methods:
+        for method in legacy_methods:
             if method in ('dipro', 'frozen_density'):
                 block = effective[method][:n_a, n_a:]*HARTREE2EV
                 values = host(block)
@@ -264,6 +271,13 @@ def _evaluate_transfer(mfa, mfb, mfd, operators, s, *, config, methods, carriers
                 raise RuntimeError('dimer Fock/MO projection residual exceeds 1e-6 Hartree')
         output[carrier] = {'orbital_indices_a': ia, 'orbital_indices_b': ib,
                            'fragment_overlap': host(overlap).tolist(), 'methods': results}
+    if 'pod2' in methods:
+        from .pod2 import project
+        if atom_groups is None:
+            atom_groups = (list(range(len(a))), list(range(len(a), len(a)+len(b))))
+        pod = project(md, atom_groups, operators['dipro'], s, carriers, config, orbital_indices, xp, ao_order)
+        for carrier, result in pod.items():
+            output.setdefault(carrier, {'methods': {}})['methods']['pod2'] = result
     sync()
     request = {'fragment_a': a, 'fragment_b': b, 'config': asdict(config),
                'methods': methods, 'carriers': carriers, 'assume_equivalent': assume_equivalent,
@@ -273,6 +287,6 @@ def _evaluate_transfer(mfa, mfb, mfd, operators, s, *, config, methods, carriers
             'input_sha256': hashlib.sha256(json.dumps(request, sort_keys=True).encode()).hexdigest(),
             'backend': config.backend, 'device': device, 'gpu_runtime': gpu_runtime, 'versions': _versions(),
             'scf': scf_records, 'timings_seconds': {**timings, 'total': time.perf_counter()-started},
-            'maximum_complete_mo_projection_residual_hartree': max_projection_residual if need_dimer else None,
+            'maximum_complete_mo_projection_residual_hartree': max_projection_residual if need_dimer and legacy_methods else None,
             'results': output,
             'scope': 'neutral_closed_shell_frozen_geometry_no_MM_embedding'}

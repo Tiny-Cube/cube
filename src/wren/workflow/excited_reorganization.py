@@ -17,8 +17,9 @@ import numpy as np
 from wren import reorganization as core
 from wren.quantum.cli import _write_result
 from wren.quantum.geometry import normalize_fragment
-from . import scf
+from . import minimum_modes, scf
 from .control import scf_config
+from .minimum_modes import exclusive_frequency_output, frequency_options, optimize_with_checks
 from .dimers import file_hash, fingerprint, xyz_text
 
 
@@ -85,31 +86,24 @@ class _SingletRoot:
                     'nearest_gap_ev': gap, 'transition_amplitude_overlaps': overlaps}
 
 
-def _optimize(mol, evaluator, directory, label, maxsteps):
-    from pyscf.geomopt import as_pyscf_method, geometric_solver
-
-    trace = []
-
-    def energy_gradient(geom):
+def _optimize(mol, evaluator, directory, label, maxsteps, frequency, identity, electronic_anchor=None):
+    def sample(geom):
         e0, estate, grad, details = evaluator(geom, gradient=True)
         if grad.shape != (geom.natm, 3) or not np.isfinite(grad).all() or not math.isfinite(estate):
             raise RuntimeError(f'{label} optimization received invalid energy or gradient')
-        trace.append({'ground_energy_hartree': e0, 'state_energy_hartree': estate,
-                      'gradient_rms_hartree_per_bohr': float(np.sqrt(np.mean(grad**2))),
-                      'coords_angstrom': geom.atom_coords(unit='Angstrom').tolist(), **details})
-        _write_result(directory / f'{label}.trace.json', trace)
-        return estate, grad
+        return estate, grad, {'ground_energy_hartree': e0, 'state_energy_hartree': estate,
+                              'gradient_rms_hartree_per_bohr': float(np.sqrt(np.mean(grad**2))),
+                              'coords_angstrom': geom.atom_coords(unit='Angstrom').tolist(), **details}
 
-    method = as_pyscf_method(mol, energy_gradient)
-    converged, geom = geometric_solver.kernel(method, maxsteps=maxsteps, assert_convergence=True)
-    if not converged or not trace:
-        raise RuntimeError(f'{label} geometry optimization failed to converge in {maxsteps} steps')
+    geom, _, verification = optimize_with_checks(mol, sample, directory, label, maxsteps, False,
+                                                frequency, identity, electronic_anchor)
     symbols = [geom.atom_symbol(i) for i in range(geom.natm)]
     (directory / f'{label}.xyz').write_text(xyz_text(symbols, geom.atom_coords(unit='Angstrom'),
                                                     f'{label} optimized in vacuum'))
-    return geom
+    return geom, verification
 
 
+@exclusive_frequency_output
 def calculate_excited_reorganization(atoms, settings, directory, *, resume=False, state_a=None, state_b=None):
     """Calculate four ground/TDA-singlet total energies. XYZ coordinates are in Å."""
     from pyscf.data.nist import HARTREE2EV
@@ -140,27 +134,34 @@ def calculate_excited_reorganization(atoms, settings, directory, *, resume=False
                'root_min_overlap': minimum_overlap,
                'versions': {pkg: version(pkg) for pkg in ('pyscf', 'geometric', 'numpy', 'scipy')},
                'implementation_sha256': {Path(p).name: file_hash(p)
-                                         for p in (__file__, scf.__file__, core.__file__)}}
+                                         for p in (__file__, scf.__file__, core.__file__, minimum_modes.__file__)}}
+    frequency = frequency_options(settings)
+    if frequency:
+        request['frequency'] = frequency
     key = fingerprint(request)
     directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=True)
     output = directory / 'reorganization.json'
     if output.exists():
         old = json.loads(output.read_text())
-        if not resume or old.get('fingerprint') != key or old.get('status') != 'completed':
-            raise ValueError('existing singlet task; resume only a completed calculation with identical inputs')
-        for name, expected in old['output_sha256'].items():
-            if not (directory / name).is_file() or file_hash(directory / name) != expected:
-                raise ValueError(f'cannot resume changed or missing singlet output {name}')
-        return {**old, 'reused': True}
-    if any(directory.iterdir()):
+        if not resume or old.get('fingerprint') != key or (not frequency and old.get('status') != 'completed'):
+            raise ValueError('existing singlet task; resume requires identical inputs')
+        if old.get('status') == 'completed':
+            for name, expected in old['output_sha256'].items():
+                if not (directory / name).is_file() or file_hash(directory / name) != expected:
+                    raise ValueError(f'cannot resume changed or missing singlet output {name}')
+            return {**old, 'reused': True}
+    elif any(directory.iterdir()):
         raise ValueError(f'use an empty output directory for singlet reorganization: {directory}')
     record = {'schema': 'wren-excited-reorganization-1', 'status': 'running', 'input': request,
               'fingerprint': key, 'scope': 'vacuum_restricted_scf_singlet_tda_conventional_integrals',
               'environment': 'vacuum', 'method': '4-points', 'reused': False}
     # Claim the calculation before writing any log, trace, or optimized geometry.
-    with output.open('x') as initial:
-        json.dump(record, initial)
+    if frequency and resume and output.is_file():
+        _write_result(output, record)
+    else:
+        with output.open('x') as initial:
+            json.dump(record, initial)
     start = time.perf_counter()
     mf = None
     try:
@@ -182,12 +183,21 @@ def calculate_excited_reorganization(atoms, settings, directory, *, resume=False
             grad = td.nuc_grad_method().kernel(state=1) if gradient else None
             return e0, energy, grad, details
 
-        ra = _optimize(mf.mol, ground, directory, 'RA', maxsteps)
+        def electronic_anchor():
+            reference = root.previous
+            def restore():
+                root.previous = reference
+            return restore
+
+        ra, opt_a = _optimize(mf.mol, ground, directory, 'RA', maxsteps, frequency, key+'RA')
         aa, ba, _, info_ra = excited(ra, gradient=False)
-        rb = _optimize(ra, excited, directory, 'RB', maxsteps)
+        rb, opt_b = _optimize(ra, excited, directory, 'RB', maxsteps, frequency, key+'RB', electronic_anchor)
         ab, bb, _, info_rb = excited(rb, gradient=False)
         analysis = core.analyze_four_point_pair(state_a, state_b, core.FourPointEnergies(
             aa, ba, bb, ab, 'hartree'))
+        if frequency:
+            analysis['diagnostics']['minima_verified'] = True
+            record['frequency_verification'] = {'RA': opt_a, 'RB': opt_b}
         relaxation_ev = {k: v * HARTREE2EV for k, v in analysis['relaxation'].items()}
         if min(relaxation_ev['on_a'], relaxation_ev['on_b']) < -1e-5:
             raise RuntimeError(f'negative relaxation exceeds tolerance: {relaxation_ev} eV')
@@ -197,7 +207,7 @@ def calculate_excited_reorganization(atoms, settings, directory, *, resume=False
                       relaxation_ev=relaxation_ev, vertical_root_diagnostics={'RA': info_ra, 'RB': info_rb},
                       geometry_optimization_converged={'RA': True, 'RB': True},
                       state_policy='energy_ordered_S1_with_gap_and_adjacent_evaluation_character_checks',
-                      output_sha256={p.name: file_hash(p) for p in directory.iterdir() if p != output})
+                      output_sha256={p.name: file_hash(p) for p in directory.iterdir() if p.is_file() and p != output})
         _write_result(output, record)
         return record
     except Exception as exc:

@@ -67,6 +67,28 @@ uv run --extra workflow python scripts/export_qmmm_cluster.py \
 
 `carriers=hole,electron` 适合直接把结果交给载流子 KMC。显式态对留给相应过程的调用方组合。外部电子态可分别定义两态的求解器和根；自动 SCF 支持不同电荷或多重度，自动 TDA 目前支持闭壳层真空中的最低单重激发态。
 
+## 自动验频和虚频修复
+
+在计算四点能量的 `$reorganization-energy` 段中加入以下参数。支持空穴、电子、显式 SCF 态对，以及已有的 CPU 真空 S₀/S₁ TDA 路径。SCF 路径支持 CPU/GPU 和冻结 MM 点电荷、可选 LJ。外部能量导入不包含计算 Hessian 所需的梯度。
+
+```ini
+frequency-mode = repair
+imaginary-max-rounds = 3
+imaginary-step-angstrom = 0.05
+frequency-step-bohr = 0.002
+```
+
+`off`（默认）执行原有几何优化。`check` 验证收敛几何的曲率，发现负曲率时报告待复核。`repair` 允许自动调整几何。在中性态和带电态各自的势能面上，Wren 使用与优化相同的总梯度求中心差分 Hessian；冻结 MM 时包括静电和已配置的 QM–MM LJ 项。单边差分步长的单位是 bohr。一次完整差分需额外评估 $6N_{\rm QM}$ 个位移几何的梯度，另评估中心几何。86 个 QM 原子对应每个态 516 次位移梯度计算。差分列按检查点保存；相同几何、输入和实现可复用已完成的列。[geomeTRIC 数值 Hessian](https://geometric.readthedocs.io/en/latest/options.html)
+
+求解质量加权 Hessian 后，以负波数（cm⁻¹）记录虚频。在真空中投影平移和转动子空间；冻结 MM 时检验全部 QM 笛卡尔自由度，以保留中央分子相对环境的位移。检验的结论限于该势能面和所允许的自由度。[QM/MM 部分 Hessian 研究](https://doi.org/10.1021/acs.jctc.4c00882)
+
+1. 初始几何优化须先收敛。若最低频率位于 −20 至 0 cm⁻¹ 之间（含 −20），`check` 用一半差分步长复核；符号不稳定或仍为负时标记待复核。`repair` 先收紧几何收敛条件，再用半步长验频。20 cm⁻¹ 仅用于触发复核。
+2. 对持续存在的负曲率，选择最负模，将质量加权本征向量换算为笛卡尔位移。生成正、负两个结构，每次最大单原子位移为 `imaginary-step-angstrom`，只移动 QM 原子。两个分支均重新优化并验频，TDA 延用能隙及跃迁振幅重叠检查。
+3. 按负模式数优先、同数按能量较低选择下一轮候选。根据共价半径推断的明显成键变化、超过 60° 的重原子二面角变化会标记在分支诊断中。若两个无虚频候选对应明显不同的构象则交由人工选择。这些筛选只能识别部分构象变化，关键位点可用保存的坐标核对。
+4. 通过检查后才使用最终几何计算相应的垂直单点。重试达上限或没有合格分支时，保留诊断，批量任务继续处理其他分子。工作流报告 `partial`，载流子 CSV 只写入完整成功的分子。
+
+每个分子目录下的 `neutral.frequencies.json`、`cation.frequencies.json` 或 `anion.frequencies.json` 记录每次尝试的频率、几何、最低虚频方向和所选分支。显式 SCF 态对使用 `state_a` 和 `state_b`，TDA 使用 `RA` 和 `RB`。通过验频的状态为 `verified`，需要复核的状态为 `needs_review`。保留了每个分支各自的轨迹，标准 `.optimized.xyz`（TDA 为 `RA.xyz`、`RB.xyz`）对应最终选中的几何。更改设置时使用新的输出目录。当前实现使用 `src/wren/workflow/minimum_modes.py`，算法借鉴了 [atomate2 的 FrequencyOptFlatteningMaker](https://github.com/materialsproject/atomate2/blob/main/src/atomate2/qchem/flows/core.py)。
+
 ## 导入四个总能量
 
 ```text

@@ -2,7 +2,7 @@
 from dataclasses import dataclass
 import math
 
-METHODS = ('dipro', 'frozen_density', 'esid', 'orbital_gmh')
+METHODS = ('dipro', 'frozen_density', 'esid', 'orbital_gmh', 'pod2')
 
 
 @dataclass(frozen=True)

@@ -1,0 +1,17 @@
+schema_version = 1
+
+[input]
+dimer = "results/pairs/1_15/ab.chk"
+
+[fragments]
+a_atoms = "1-86"
+b_atoms = "87-172"
+
+[calculation]
+methods = ["pod2"]
+carriers = ["electron"]
+backend = "cpu"
+threads = 2
+
+[output]
+file = "results/pod2-1_15.json"

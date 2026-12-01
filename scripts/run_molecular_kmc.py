@@ -93,7 +93,8 @@ def gjf_coordinates(path):
     return [a[0] for a in atoms], np.array([a[1] for a in atoms])
 
 
-def prepare(source, output, temperature):
+def prepare(source, output, temperature, *, uniform_site_benchmark=False):
+    check(uniform_site_benchmark, 'this symmetric reference benchmark requires explicit --uniform-site-benchmark; use Wren $kmc for material site energies')
     box, core, centers, positions, elements, weights, n_atoms = load_geometry(source)
     table = rows(source/'transfer_integrals.csv')
     validated = {(int(r['mol_i']), int(r['mol_j'])): r for r in rows(source/'momap/transfer_integrals.csv')}
@@ -380,12 +381,14 @@ def main():
     parser.add_argument('--temperature',type=float,default=300.)
     parser.add_argument('--trajectories',type=int,default=256)
     parser.add_argument('--time-ns',type=float,default=10.)
+    parser.add_argument('--uniform-site-benchmark', action='store_true', required=True,
+                        help='reproduce the symmetric zero-field validation with equal site energies; material runs use $kmc')
     args=parser.parse_args()
     check(args.trajectories>=2 and args.time_ns>0 and math.isfinite(args.time_ns),'invalid ensemble parameters')
     output=args.output.resolve();output.mkdir(parents=True,exist_ok=True)
     check(not (output/'summary.json').exists(),'output already completed; choose a new directory')
     began=time.perf_counter()
-    table,audit=prepare(args.source.resolve(),output,args.temperature)
+    table,audit=prepare(args.source.resolve(),output,args.temperature,uniform_site_benchmark=args.uniform_site_benchmark)
     summary={'system':'e_006_ether_12-17_0','input_audit':'input_audit.json','carriers':{}}
     curves=[]
     for carrier in ['hole','electron']:

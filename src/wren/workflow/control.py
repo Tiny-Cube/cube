@@ -7,6 +7,7 @@ import re
 
 from wren.quantum.config import SCFConfig
 
+from . import resources
 from .reorganization_methods import ANALYSIS_METHODS
 from .calculations import (CALCULATIONS, EXTRACTION, EXTRACTION_ALIASES, FRAGMENT_EXTRACTION, KMC, DOS, SURFACE_DYNAMICS, QUANTUM_SECTIONS, route_sections, section_names)
 from wren.transport.config import FIELDS as KMC_FIELDS
@@ -15,15 +16,17 @@ from wren.dos.control import FIELDS as DOS_FIELDS
 COMMON = {'do', 'qc-engine', 'method', 'basis-set', 'auxbasis', 'threads', 'grid-level',
           'conv-tol', 'max-cycle', 'max-memory-mb', 'input', 'output'}
 ALLOWED = {
+    resources.SECTION: resources.FIELDS,
     DOS: DOS_FIELDS,
     KMC: KMC_FIELDS,
     SURFACE_DYNAMICS: {'do', 'input', 'output'},
     EXTRACTION: {'do', 'tpr', 'gro', 'xtc', 'frame', 'frame_step', 'dimers_cutoff', 'fragment-file',
                  'monomers-qmmm-cutoff', 'fragments_cutoff', 'dimers-qmmm-cutoff', 'output', 'format', 'lammps-data', 'lammps-dump',
                  'lammps-units', 'lammps-timestep', 'element-map'},
-    'one-mol': COMMON | {'molecules', 'xyz'},
-    'two-mol': COMMON | {'dimers', 'transfer-integrals-method', 'carriers', 'assume-equivalent'},
+    'one-mol': COMMON | {'molecules', 'xyz', 'gpu-count', 'cpu-cores', 'use-qmmm'},
+    'two-mol': COMMON | {'dimers', 'gpu-count', 'cpu-cores', 'transfer-integrals-method', 'carriers', 'assume-equivalent', 'use-qmmm'},
     'reorganization-energy': COMMON | {'molecules', 'xyz', 're-method', 'environment', 'carriers', 'opt-maxsteps',
+                                      'frequency-mode', 'frequency-step-bohr', 'imaginary-step-angstrom', 'imaginary-max-rounds',
                                       'mm-source', 'mm-charges', 'mm-cutoff', 'mm-frozen',
                                       'mm-vdw', 'mm-vdw-file', 'gmx-executable', 'energy-source',
                                       'state-a', 'state-b', 'root-gap-ev', 'root-min-overlap',
@@ -158,7 +161,7 @@ class WorkflowInput:
     def plan(self, only=None):
         extraction = self.extraction_name
         entries = {name: self.sections[name] for name in CALCULATIONS if name in self.sections}
-        available = self.sections.keys() | self.inactive_sections.keys()
+        available = (self.sections.keys() | self.inactive_sections.keys()) - {resources.SECTION}
         route = route_sections(available, entries, only, module_switches=self.module_switches)
         # An input-less quantum module needs the selected entry's shared extraction.
         if extraction in self.sections and any(
@@ -178,7 +181,9 @@ class WorkflowInput:
                 route['tasks'].insert(0, extraction)
                 route['skipped_modules'].pop(extraction, None)
                 route['module_owners'][extraction] = owners or ['legacy']
-        return {'schema': 'cube-workflow-1', 'control': str(self.path), 'control_sha256': self.sha256,
+        requests = resources.allocations(self.sections, route['tasks'])
+        resources.check(self.sections.get(resources.SECTION, {}), requests)
+        return {'resource_requests': requests, 'schema': 'cube-workflow-1', 'control': str(self.path), 'control_sha256': self.sha256,
                 **route, 'sections': self.sections,
                 'inactive_sections': self.inactive_sections,
                 'note': 'plan only; no trajectory extraction, SCF, optimization or GPU probe performed'}
@@ -236,7 +241,7 @@ def load_input(filename='input'):
                         raise ValueError('$end without an open section')
                     active = None
                 else:
-                    if name not in section_names() or active is not None or name in sections:
+                    if name not in (*section_names(), resources.SECTION) or active is not None or name in sections:
                         raise ValueError(f'unknown, nested or duplicate section ${name}')
                     sections[name], active = {}, name
                 continue
@@ -256,6 +261,7 @@ def load_input(filename='input'):
             raise ValueError(f'{path}:{line_number}: {exc}') from exc
     if active is not None:
         raise ValueError(f'missing $end for ${active}')
+    budget = sections.pop(resources.SECTION, None)
     if not sections:
         raise ValueError('input contains no tasks')
     normalized = {}
@@ -304,8 +310,12 @@ def load_input(filename='input'):
         s = sections[SURFACE_DYNAMICS]
         source = resolve_path(s.get('input', ''), path.parent, 'surface-hopping input', required_file=True)
         output = resolve_path(s['output'], path.parent, 'surface-hopping output') if 'output' in s else None
-        _, directory, _, _ = load_control(source, output)
+        dynamics, directory, _, _ = load_control(source, output)
         normalized[SURFACE_DYNAMICS] = {'input': str(source), 'output': str(directory)}
+        if dynamics.model == 'pyscf-sa-casscf':
+            from wren.surface_hopping.casscf_input import read_casscf_model
+            qc, *_ = read_casscf_model(Path(dynamics.model_file))
+            normalized[SURFACE_DYNAMICS].update(threads=qc['threads'], **{'max-memory-mb': qc['max_memory_mb']})
     if EXTRACTION in active_modules:
         s = sections[EXTRACTION]
         lammps = {'lammps-data', 'lammps-dump', 'lammps-units', 'lammps-timestep', 'element-map'} & s.keys()
@@ -367,6 +377,13 @@ def load_input(filename='input'):
              'max-cycle': _integer(s.get('max-cycle', '100'), 'max-cycle'),
              'max-memory-mb': _integer(s.get('max-memory-mb', '4000'), 'max-memory-mb'),
              'auxbasis': s.get('auxbasis', 'none' if adapter == 'tda' else 'def2-universal-jkfit')}
+        if name in ('one-mol', 'two-mol'):
+            gpu_count = _integer(s.get('gpu-count', '1' if engine == 'gpu-pyscf' else '0'), 'gpu-count', 0)
+            if (engine == 'gpu-pyscf') != (gpu_count > 0):
+                raise ValueError(f'${name}: gpu-pyscf needs gpu-count >= 1; pyscf needs gpu-count = 0')
+            n['gpu-count'] = gpu_count
+            if 'cpu-cores' in s:
+                n['cpu-cores'] = _integer(s['cpu-cores'], 'cpu-cores')
         scf_config(n).validate()
         for key in ('input', 'output'):
             if key in s:
@@ -389,10 +406,15 @@ def load_input(filename='input'):
         selection = 'dimers' if name == 'two-mol' else 'molecules'
         if selection in s:
             n[selection] = _csv(s[selection])
+        if name in ('one-mol', 'two-mol'):
+            n['use-qmmm'] = _boolean(s.get('use-qmmm', 'false'), 'use-qmmm')
+            if n['use-qmmm'] and 'xyz' in n:
+                raise ValueError(f'{name} use-qmmm requires an HDF5 archive with MM neighbors and charges')
         if name == 'two-mol':
             methods = [v.lower() for v in _csv(s.get('transfer-integrals-method', 'DIPRO'))]
-            if not set(methods) <= {'dipro', 'esid', 'orbital_gmh'}:
-                raise ValueError('transfer-integrals-method must select DIPRO, ESID or orbital_gmh')
+            from wren.quantum.control import CHECKPOINT_METHODS
+            if not set(methods) <= set(CHECKPOINT_METHODS) or len(set(methods)) != len(methods):
+                raise ValueError(f'transfer-integrals-method requires unique methods from {CHECKPOINT_METHODS}')
             n['transfer-integrals-method'] = methods
             n['assume-equivalent'] = _boolean(s.get('assume-equivalent', 'false'), 'assume-equivalent')
         if name in ('two-mol', 'reorganization-energy') and pair is None:
@@ -403,6 +425,19 @@ def load_input(filename='input'):
             n['environment'] = s.get('environment', 'vacuum').lower()
             n['re-method'] = s.get('re-method', '4-points').lower()
             n['opt-maxsteps'] = _integer(s.get('opt-maxsteps', '100'), 'opt-maxsteps')
+            mode = s.get('frequency-mode', 'off').lower()
+            if mode not in ('off', 'check', 'repair'):
+                raise ValueError('frequency-mode must be off, check or repair')
+            if mode == 'off' and 'frequency-step-bohr' in s:
+                raise ValueError('frequency-step-bohr requires frequency-mode=check or repair')
+            if mode != 'repair' and {'imaginary-max-rounds', 'imaginary-step-angstrom'}.intersection(s):
+                raise ValueError('imaginary repair settings require frequency-mode=repair')
+            if mode != 'off':
+                n['frequency-mode'] = mode
+                n['frequency-step-bohr'] = _positive(s.get('frequency-step-bohr', '0.002'), 'frequency-step-bohr')
+            if mode == 'repair':
+                n['imaginary-max-rounds'] = _integer(s.get('imaginary-max-rounds', '3'), 'imaginary-max-rounds')
+                n['imaginary-step-angstrom'] = _positive(s.get('imaginary-step-angstrom', '0.05'), 'imaginary-step-angstrom')
             if n['environment'] not in ('vacuum', 'qmmm') or n['re-method'] != '4-points':
                 raise ValueError('use environment=vacuum or qmmm and re-method=4-points')
             if pair is not None:
@@ -469,7 +504,9 @@ def load_input(filename='input'):
                 elif 'mm-vdw-file' in s:
                     raise ValueError('mm-vdw-file requires mm-vdw=file')
         normalized[name] = n
-    if 'two-mol' in normalized and 'one-mol' in normalized:
+    if ('two-mol' in normalized and 'one-mol' in normalized and
+            normalized['two-mol']['transfer-integrals-method'] != ['pod2'] and
+            not normalized['two-mol']['use-qmmm'] and not normalized['one-mol']['use-qmmm']):
         for key in ('method', 'basis-set', 'auxbasis', 'grid-level', 'conv-tol'):
             if str(normalized['two-mol'][key]).lower() != str(normalized['one-mol'][key]).lower():
                 raise ValueError(f'DIPRO requires matching one-mol/two-mol {key}')
@@ -479,6 +516,8 @@ def load_input(filename='input'):
         for mapping in (normalized, inactive, switches, *(normalized[name] for name in CALCULATIONS if name in normalized)):
             if EXTRACTION in mapping:
                 mapping[FRAGMENT_EXTRACTION] = mapping.pop(EXTRACTION)
+    if budget is not None:
+        normalized[resources.SECTION] = resources.normalize(budget)
     return WorkflowInput(path, hashlib.sha256(raw).hexdigest(), normalized, inactive, switches)
 
 

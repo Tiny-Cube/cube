@@ -1,5 +1,7 @@
 # cube 与 input 控制文件
 
+可直接复制的逐项中文模板位于仓库根目录。本文补充各模块的用法和运行示例。[完整 input 模板](../input)
+
 通用态对、S₀/S₁、外部四点能量、振动模和两系综输入见[Wren 重组能手册](site/reorganization.md)。下文的载流子字段描述 `carriers` 简写。
 
 
@@ -20,6 +22,8 @@ uv run --locked --extra workflow --extra quantum-cuda13 cube input --resume
 ```
 
 仓库启动文件在没有激活其他虚拟环境时使用本仓库 `.venv/bin/python`；也可以在已激活环境中运行。只有提取时不会导入 PySCF/CuPy。`--plan` 只依赖标准库，不读取轨迹或启动量化。
+
+全局资源段与各模块分卡示例见[控制文件与资源分配](site/workflow.md#device-source)。
 
 ## 控制语法
 

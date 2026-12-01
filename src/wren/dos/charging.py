@@ -3,11 +3,10 @@ import csv
 
 import numpy as np
 
-from wren.workflow.scf import run_single_point
 from .core import broaden, disorder_statistics
 
 
-def calculate_frame(records, settings, directory):
+def calculate_frame(records, settings, directory, pool):
     """Compute closed-shell singlet and two doublets without changing geometry."""
     from pyscf.data import elements
     from pyscf.data.nist import HARTREE2EV
@@ -22,7 +21,7 @@ def calculate_frame(records, settings, directory):
         energies, statuses = {}, {}
         for state, charge, spin in (('neutral', 0, 0), ('cation', 1, 1), ('anion', -1, 1)):
             prefix = directory/f'site{index:05d}'/state
-            status = run_single_point(atoms, settings, prefix, charge=charge, spin=spin)
+            status = pool.point(atoms, prefix, charge=charge, spin=spin)
             occupation = np.asarray(chkfile.load(status['checkpoint'], 'scf/mo_occ'))
             if (not np.isclose(occupation.sum(), electrons - charge, rtol=0, atol=1e-8)
                     or (spin and (occupation.ndim != 2 or occupation.shape[0] != 2
@@ -32,7 +31,9 @@ def calculate_frame(records, settings, directory):
             statuses[state] = {
                 'status_file': str(prefix.with_suffix('.status.json').relative_to(directory.parent)),
                 **{key: status[key] for key in ('converged', 'backend', 'source_class', 'charge', 'spin_2s',
-                                                'spin_square', 'checkpoint_sha256')}}
+                                                'spin_square', 'checkpoint_sha256', 'reused')}}
+            if 'checkpoint_source' in status:
+                statuses[state]['checkpoint_source'] = status['checkpoint_source']
         ip = (energies['cation']-energies['neutral'])*HARTREE2EV
         ea = (energies['neutral']-energies['anion'])*HARTREE2EV
         molecules.append({'id': str(record['id']), 'energy_hartree': energies, 'scf': statuses,

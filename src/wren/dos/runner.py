@@ -120,7 +120,7 @@ def _network_terms(network):
     raise ValueError('unknown tight-binding schema; expected wren-dos-tb-1 or wren-dos-tb-2')
 
 
-def _dataset(settings):
+def _dataset(settings, one_mol_dirs=None):
     if 'xyz' in settings:
         atoms = read_xyz(settings['xyz'])
         return [{'monomers': [{'id': Path(settings['xyz']).stem,
@@ -134,6 +134,10 @@ def _dataset(settings):
     for source in sources:
         data = load_frame(source)
         path = Path(source)
+        if one_mol_dirs is not None and settings['mode'] in ('monomer-orbitals', 'vertical-dscf'):
+            from wren.workflow.frame_geometry import ArchiveFrame
+            root = path.parent / f'frame{source.frame:04d}' if isinstance(source, ArchiveFrame) else path.parent
+            one_mol_dirs.append(root/'qc/one-mol')
         if path not in digests:
             digests[path] = file_hash(path)
         data['_source_sha256'] = digests[path]
@@ -177,7 +181,26 @@ def _complete(directory, result, started):
 
 
 def run(settings, *, resume=False):
+    if 'cpu-cores' in settings or 'gpu-count' in settings:
+        from .resources import launch
+        return launch(settings, resume)
+    return _run(settings, resume=resume)
+
+
+def _run(settings, *, resume=False):
+    if settings['mode'] == 'gdma-thole':
+        from .site_dos import run_site_dos
+        return run_site_dos(settings, resume=resume)
+    from .checkpoint_pool import MOLECULAR_MODES, output_lock
+    if settings['mode'] in MOLECULAR_MODES:
+        with output_lock(Path(settings['output'])):
+            return _spectrum(settings, resume=resume)
+    return _spectrum(settings, resume=resume)
+
+
+def _spectrum(settings, *, resume):
     from . import core
+    from . import checkpoint_pool
     if 'kmesh-study' in settings:
         from .mesh_study import run_study
         single = settings.copy()
@@ -186,7 +209,9 @@ def run(settings, *, resume=False):
     started = time.perf_counter()
     mode = settings['mode']
     use_kpm = settings.get('solver') == 'kpm'
-    datasets = _dataset(settings) if mode != 'tight-binding' else []
+    molecular = mode in checkpoint_pool.MOLECULAR_MODES
+    roots = list(settings.get('checkpoint-dirs', []))
+    datasets = _dataset(settings, roots) if mode != 'tight-binding' else []
     network = json.loads(Path(settings['input']).read_text()) if mode == 'tight-binding' else None
     sources = {key: file_hash(settings[key]) for key in ('input', 'xyz', 'reference-file') if key in settings}
     request = {'settings': settings, 'datasets': datasets, 'network': network, 'source_sha256': sources,
@@ -219,6 +244,8 @@ def run(settings, *, resume=False):
         for module in (periodic, alignment):
             request['implementation_sha256'][module.__file__] = file_hash(module.__file__)
         request['versions'] = _versions()
+    if molecular:
+        request['implementation_sha256'][checkpoint_pool.__file__] = file_hash(checkpoint_pool.__file__)
     if mode == 'vertical-dscf':
         from . import charging
         from wren.quantum import geometry
@@ -232,13 +259,14 @@ def run(settings, *, resume=False):
     output = directory/'result.json'
     if output.exists():
         old = json.loads(output.read_text())
-        if not resume or old.get('fingerprint') != key or old.get('status') != 'completed':
-            raise ValueError('existing DOS task; resume requires identical completed inputs')
-        for relative, expected in old['output_sha256'].items():
-            if not (directory/relative).is_file() or file_hash(directory/relative) != expected:
-                raise ValueError('DOS output missing or changed')
-        return {**old, 'reused': True, 'output': str(output)}
-    if directory.exists() and any(directory.iterdir()):
+        if not resume or old.get('fingerprint') != key:
+            raise ValueError('existing DOS task; resume requires identical inputs')
+        if old.get('status') == 'completed':
+            if checkpoint_pool.complete_outputs(directory, old, repair_qc=molecular):
+                return {**old, 'reused': True, 'output': str(output)}
+        elif not molecular or old.get('status') not in ('running', 'failed'):
+            raise ValueError('existing DOS task; resume requires a completed result')
+    elif directory.exists() and any(directory.iterdir()):
         raise ValueError('nonempty DOS output directory; choose a new directory')
     directory.mkdir(parents=True, exist_ok=True)
     result = {'schema': 'wren-dos-1', 'status': 'running', 'fingerprint': key, 'request': request,
@@ -290,7 +318,7 @@ def run(settings, *, resume=False):
         else:
             from pyscf.data.nist import HARTREE2EV
             from pyscf.scf import chkfile
-            from wren.workflow.scf import run_single_point
+            pool = checkpoint_pool.CheckpointPool(settings, roots) if molecular else None
             cfg = _scf_settings(settings)
             ids_first = None
             for index, data in enumerate(datasets):
@@ -301,19 +329,19 @@ def run(settings, *, resume=False):
                 ids_first = ids
                 label = f"frame{data.get('frame', index):04d}"
                 here = directory/label
-                here.mkdir()
+                here.mkdir(exist_ok=molecular and resume)
                 frame_info = {'frame': data.get('frame'), 'time_ps': data.get('time_ps'), 'molecules': []}
                 if settings.get('element-projections'):
                     element_frames.append([])
                 if mode == 'vertical-dscf':
-                    molecules = charging.calculate_frame(records, settings, here)
+                    molecules = charging.calculate_frame(records, settings, here, pool)
                     frame_info['molecules'] = molecules
                     spectra.append(np.array([[m['removal_ev'], m['addition_ev']] for m in molecules]))
                 elif mode == 'monomer-orbitals':
                     levels, spectral_weights, homos, lumos = [], [], [], []
                     for r in records:
                         atoms = list(zip(r['elements'], r['coordinates_angstrom'], strict=True))
-                        status = run_single_point(atoms, settings, here/str(r['id']))
+                        status = pool.point(atoms, here/str(r['id']))
                         mol, checkpoint = chkfile.load_scf(status['checkpoint'])
                         e = np.asarray(checkpoint['mo_energy'])*HARTREE2EV
                         occ = np.asarray(checkpoint['mo_occ'])
@@ -342,6 +370,8 @@ def run(settings, *, resume=False):
                                   normalization='spin_states_per_cell_per_eV')
                 frame_records.append(frame_info)
                 print(f'wren: DOS {label} spectrum completed', flush=True)
+        if molecular:
+            result['scf_checkpoints'] = pool.counts
         minimum = min(float(e.min()) for e in spectra)-8*settings['sigma']
         maximum = max(float(e.max()) for e in spectra)+8*settings['sigma']
         lower, upper = settings.get('emin', minimum), settings.get('emax', maximum)

@@ -390,11 +390,14 @@ def read_frame(path, frame=None):
             name = f'{i}_{j}' + ('_img_'+'_'.join(map(str,shift)) if any(shift) else '')
             pairs.append({'id':name,'mol_i':str(i),'mol_j':str(j),'image':shift.tolist(),'atom_count_a':sizes[i],
                           'core_min_angstrom':float(d),'core_com_angstrom':float(com)})
-        data = {'schema':h.attrs['schema'],'coordinate_unit':'Angstrom','frame':frame,'time_ps':float(f['time_ps'][row]),
+        data = {'schema':h.attrs['schema'],'archive_path':str(Path(path).resolve()),'archive_frame_row':row,
+                'coordinate_unit':'Angstrom','frame':frame,'time_ps':float(f['time_ps'][row]),
                 'frame_count':int(h.attrs['trajectory_frame_count']),'lattice_angstrom':f['cell'][row].tolist(),
                 'cutoff_angstrom':float(h['neighbors'].attrs['dimer_core_cutoff_angstrom']),
                 'provenance':json.loads(h.attrs['provenance']), 'molecule_count':len(monomers),'dimer_count':len(pairs),
                 'monomers':monomers,'dimers':pairs}
+        for pair_row, pair in enumerate(pairs, int(a)):
+            pair['archive_pair_row'] = pair_row
         group = h['neighbors']
         core = group['core_local_atom_numbers_one_based'][:]
         if h.attrs['schema'] == FRAGMENT_SCHEMA:

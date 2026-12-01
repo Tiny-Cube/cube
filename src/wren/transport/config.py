@@ -1,10 +1,11 @@
 """Validate KMC settings without importing NumPy or any QC/MD backend."""
 import math
 from pathlib import Path
+from .xtp_rates import DEFAULT_PAIR_MODEL, PAIR_MODELS
 
 FIELDS={'do','input','manifest','couplings','reorganization','output','carriers','temperature','duration',
         'trajectories','samples','max-events','seed','fit-start','relative-tolerance','trace-trajectories',
-        'site-energy-model','pair-reorganization-model','exact-max-sites','backend'}
+        'site-energy-model','site-energies','pair-reorganization-model','exact-max-sites','backend'}
 
 
 def normalize(settings,base):
@@ -30,20 +31,24 @@ def normalize(settings,base):
     if not n['carriers'] or len(set(n['carriers']))!=len(n['carriers']) or not set(n['carriers'])<={'hole','electron'}:
         raise ValueError('kmc carriers must select hole and/or electron without duplicates')
     if n['trajectories']*n['samples']>10_000_000:raise ValueError('too many KMC observation points; reduce trajectories or samples')
-    for key in ('input','manifest','couplings','reorganization'):
+    for key in ('input','manifest','couplings','reorganization','site-energies'):
         if s.get(key,'').strip():
             path=(base/Path(s[key]).expanduser()).resolve()
             if not path.is_file():raise ValueError(f'kmc {key} file not found: {path}')
             n[key]=str(path)
-    if 'input' in n and any(k in n for k in ('manifest','couplings','reorganization')):
+    if 'input' in n and any(k in n for k in ('manifest','couplings','reorganization','site-energies')):
         raise ValueError('kmc input network and manifest/couplings/reorganization sources are mutually exclusive')
     model=s.get('site-energy-model')
-    if model is not None and model not in ('uniform','four-point-adiabatic'):
-        raise ValueError('site-energy-model must be uniform or four-point-adiabatic')
+    if model is not None and model not in ('uniform','four-point-adiabatic','dos'):
+        raise ValueError('site-energy-model must be uniform, four-point-adiabatic or dos')
+    if (model == 'dos') != ('site-energies' in n):
+        raise ValueError('site-energy-model=dos requires site-energies from the matching frames')
     if model is not None:n['site-energy-model']=model
-    n['pair-reorganization-model']=s.get('pair-reorganization-model','four-point-equivalent')
-    if n['pair-reorganization-model']!='four-point-equivalent':
-        raise ValueError('computed QC assembly currently supports four-point-equivalent only; supply explicit pair lambdas in a network for inequivalent sites')
+    if 'input' not in n or 'pair-reorganization-model' in s:
+        model = s.get('pair-reorganization-model', DEFAULT_PAIR_MODEL)
+        if model not in PAIR_MODELS:
+            raise ValueError('pair-reorganization-model must be one of ' + ', '.join(PAIR_MODELS))
+        n['pair-reorganization-model'] = model
     n['output']=str((base/Path(s.get('output','cube-results/charge-carrier')).expanduser()).resolve())
     if any(n['output']==n.get(key) for key in ('input','manifest','couplings','reorganization')):
         raise ValueError('KMC output must not overwrite a source file')

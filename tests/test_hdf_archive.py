@@ -76,6 +76,56 @@ class ArchiveTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'changed'):
             extract_dimers_monomers(self.settings, resume=True)
 
+    @unittest.skipUnless(importlib.util.find_spec('pyscf'), 'requires PySCF')
+    def test_two_mol_uses_common_periodic_pair_field(self):
+        import json
+        from wren.workflow.dimers import extract_dimers_monomers
+        from wren.workflow.runner import run_workflow
+        self.settings.update(frame=-1, **{'monomers-qmmm-cutoff':11.})
+        archive = extract_dimers_monomers(self.settings)
+        control = self.output/'pair.input'
+        control.write_text(f'$two-mol\ndo=1\ninput={archive}\nuse-qmmm=true\n'
+                           'qc-engine=pyscf\nmethod=hf\nbasis-set=sto-3g\n'
+                           'threads=1\noutput=pair\n$end\n')
+        run_workflow(load_input(control))
+        directory = self.output/'pair/7_19_img_0_-1_0'
+        scfs = [json.loads((directory/f'{label}.status.json').read_text())
+                for label in ('a','b','ab')]
+        self.assertEqual(len({s['embedding_fingerprint'] for s in scfs}), 1)
+        transfer = json.loads((directory/'transfer.json').read_text())
+        self.assertEqual(transfer['status'],'completed')
+        self.assertTrue(transfer['input']['embedding']['point_charges_bohr_e'])
+
+    def test_monomer_environment_and_dimer_only_pod2(self):
+        import json
+        import numpy as np
+        from wren.workflow.dimers import extract_dimers_monomers
+        from wren.workflow.runner import run_workflow
+        from wren.dos.checkpoint_pool import _record_key
+        from wren.workflow.embedding import archived_monomer_field
+
+        self.settings.update(frame=-1, **{'monomers-qmmm-cutoff':11.})
+        archive = extract_dimers_monomers(self.settings)
+        common = f'do=1\ninput={archive}\nuse-qmmm=true\nqc-engine=pyscf\nthreads=1\n'
+        control = self.output/'input'
+        control.write_text('$one-mol\n'+common+'method=hf\nbasis-set=sto-3g\noutput=m\n$end\n'
+                           +'$two-mol\n'+common+'method=hf\nbasis-set=6-31g\ntransfer-integrals-method=POD2\noutput=d\n$end\n')
+        self.assertEqual(run_workflow(load_input(control)), 0)
+        data = load_frame(archive)
+        for mol in data['monomers']:
+            record = json.loads((self.output/'m'/f"{mol['id']}.status.json").read_text())
+            atoms = list(zip(mol['elements'],mol['coordinates_angstrom']))
+            field = archived_monomer_field(archive, data['archive_frame_row'], mol['id'], atoms)
+            self.assertEqual(record['embedding_fingerprint'],field.fingerprint)
+            self.assertIsNone(_record_key(record))
+        pair = self.output/'d/7_19_img_0_-1_0'
+        self.assertEqual([p.name for p in pair.glob('*.chk')], ['ab.chk'])
+        result = json.loads((pair/'transfer.json').read_text())
+        self.assertEqual(set(result['scf']), {'dimer'})
+        self.assertTrue(result['input']['embedding']['point_charges_bohr_e'])
+        self.assertTrue(np.isfinite(result['results']['electron']['methods']['pod2']['coupling_ev']).all())
+        self.assertEqual(run_workflow(load_input(control), resume=True), 0)
+
     def test_empty_tables_and_atomic_failure(self):
         import h5py
         from wren.workflow.dimers import extract_dimers_monomers

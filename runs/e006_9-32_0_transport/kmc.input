@@ -1,0 +1,25 @@
+$device_source
+total_cpu = 4
+total_gpu = 8
+total_mem = 16GB
+$end
+$kmc
+do = 1
+manifest = data/geometry.h5
+couplings = results/pairs/transfer_integrals.csv
+reorganization = data/reorganization-index.json
+site-energy-model = dos
+site-energies = data/site-energies.csv
+pair-reorganization-model = four-point-directional
+carriers = electron
+temperature = 300
+backend = gpu
+trajectories = 4096
+duration = 1e-8
+samples = 51
+max-events = 1000000
+seed = 42
+fit-start = 0.5
+relative-tolerance = 0.15
+output = results/kmc
+$end

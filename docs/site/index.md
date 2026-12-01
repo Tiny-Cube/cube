@@ -11,8 +11,11 @@ Wren 从分子动力学结构出发，组织电子结构计算、重组能、载
 
 installation
 workflow
+implementation
+get-dimers-monomers
 gpu-kmc
 dos-guide
+site-energy-dos
 reorganization
 fragment-hopping
 modules
@@ -23,6 +26,7 @@ validation
 :maxdepth: 2
 :caption: 理论与引用
 
+charge-carrier-xtp
 dos-theory
 references
 ```

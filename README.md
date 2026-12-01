@@ -22,13 +22,15 @@ Wren 提供四语言通用 KMC、MD 帧提取、CPU/GPU 转移积分、冻结 MM
 
 ## wren input 统一入口
 
-提供可执行脚本 `wren`，默认读取 `$get_dimers_monomers/$one-mol/$two-mol/$reorganization-energy ... $end` 格式的 `input`。从 GROMACS 或 LAMMPS 轨迹选帧，将完整单体坐标、按 core 距离筛选的 dimer，以及每个单体和 dimer 的 MM 邻居索引写入同一个 HDF5 文件。详见 [HDF5 格式](docs/hdf5-geometry.md)。支持 CPU/GPU 单体与 dimer 量化、DIPRO，以及 vacuum / 冻结 MM 静电嵌入四点法。原始数据路径已填入仓库根目录 `input`，可直接先做预检/提取：
+仓库根目录的 [input](input) 是统一维护的完整模板，每项参数均有中文注释。复制到算例目录后填写本体系的输入路径。模板预设每隔 20 帧提取一次，主入口的开关控制后续量化和动力学任务。
+
+提供可执行脚本 `wren`，默认读取 `$get_dimers_monomers/$one-mol/$two-mol/$reorganization-energy ... $end` 格式的 `input`。主模板从 GROMACS 的 TPR、GRO 和 XTC 读取拓扑、核对原子顺序并选帧，将完整单体坐标、按 core 距离筛选的 dimer，以及每个单体和 dimer 的 MM 邻居索引写入同一个 HDF5 文件。见 [提取模块手册与 Python API](docs/site/get-dimers-monomers.md) 和 [HDF5 格式](docs/hdf5-geometry.md)。支持 CPU/GPU 单体与 dimer 量化、DIPRO，以及 vacuum / 冻结 MM 静电嵌入四点法。原始数据路径已填入仓库根目录 `input`，可直接先做预检/提取：
 
 ```bash
 uv sync --locked --extra workflow
 ./wren input --plan
-./wren input --only get_dimers_monomers
-uv run --locked wren-xyz frame2000.mol8 --root mol -o mol8.xyz
+./wren input --only get_dimers_monomers_fragments
+uv run --locked wren-xyz frame2000.mol8 --root ./mol/step20/geometry.h5 -o mol8.xyz
 uv run --locked xyz2gjf mol8.xyz mol8.gjf
 ```
 

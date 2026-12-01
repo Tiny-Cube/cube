@@ -29,20 +29,35 @@ def save_transfer_checkpoint(mf, filename):
         raise ValueError('refusing to export an unconverged SCF result')
     if mf.mol.charge != 0 or mf.mol.spin != 0 or host(mf.mo_coeff).ndim != 2:
         raise ValueError('checkpoint export supports neutral restricted closed-shell RHF/RKS only')
-    if getattr(mf, 'mm_mol', None) is not None or getattr(mf, 'with_solvent', None) is not None:
-        raise ValueError('this output template does not support QM/MM or implicit-solvent calculations')
+    if getattr(mf, 'with_solvent', None) is not None:
+        raise ValueError('implicit solvent is unsupported in transfer checkpoints')
+    mm = getattr(mf, 'mm_mol', None)
+    environment = None
+    if mm is not None:
+        from pyscf.qmmm.itrf import QMMMSCF
+        if type(mf).__module__.startswith('gpu4pyscf') or hasattr(mf.mo_coeff, '__cuda_array_interface__'):
+            from gpu4pyscf.qmmm.itrf import QMMMSCF as GPUQMMMSCF
+            valid = isinstance(mf, GPUQMMMSCF)
+        else:
+            valid = isinstance(mf, QMMMSCF)
+        if not valid or getattr(mm, 'charge_model', None) != 'point':
+            raise ValueError('embedded transfer export requires finite PySCF point charges')
+        environment = _charge_table(np.column_stack((mm.atom_coords(), mm.atom_charges())))
     path = Path(filename).expanduser().resolve()
     path.parent.mkdir(parents=True, exist_ok=True)
     # Evaluate on the original backend before transferring small metadata/arrays.
     fock = host(mf.get_fock(dm=mf.make_rdm1()))
     chkfile.dump_scf(mf.mol, str(path), float(mf.e_tot), host(mf.mo_energy),
                      host(mf.mo_coeff), host(mf.mo_occ))
-    chkfile.save(str(path), 'cube_transfer', {
-        'schema_version': 1, 'converged': True,
+    metadata = {
+        'schema_version': 1 if environment is None else 2, 'converged': True,
         'model': str(getattr(mf, 'xc', 'hf')).lower(),
         'source_class': type(mf).__module__+'.'+type(mf).__name__,
         'fock_hartree': fock,
-    })
+    }
+    if environment is not None:
+        metadata['point_charges_bohr_e'] = environment
+    chkfile.save(str(path), 'cube_transfer', metadata)
     return path
 
 
@@ -56,11 +71,19 @@ def _real_array(value, label):
     return array
 
 
+def _charge_table(value):
+    """Canonical finite molecular MM sites in Bohr/e, independent of row order."""
+    table = _real_array(value, 'point charges')
+    if table.ndim != 2 or table.shape[1] != 4 or not len(table):
+        raise ValueError('expected a nonempty point-charge table with four columns')
+    return table[np.lexsort(table.T[::-1])]
+
+
 def _text(value):
     return value.decode() if isinstance(value, bytes) else str(value)
 
 
-def _load_checkpoint(path, assume_converged):
+def _load_checkpoint(path, assume_converged, *, canonicalize_embedded=False):
     from pyscf.scf import chkfile
     try:
         mol, data = chkfile.load_scf(str(path))
@@ -87,9 +110,14 @@ def _load_checkpoint(path, assume_converged):
     energy = _real_array(data['e_tot'], 'e_tot')
     if energy.shape != ():
         raise ValueError('e_tot must be a scalar')
+    charges = None
     if metadata is not None:
-        if not isinstance(metadata, dict) or metadata.get('schema_version') != 1:
+        if not isinstance(metadata, dict) or metadata.get('schema_version') not in (1, 2):
             raise ValueError('unsupported cube_transfer checkpoint metadata')
+        if metadata['schema_version'] == 2:
+            if 'point_charges_bohr_e' not in metadata or 'fock_hartree' not in metadata:
+                raise ValueError('embedded checkpoint lacks the point charges or Fock matrix')
+            charges = _charge_table(metadata['point_charges_bohr_e']).tolist()
         flag = metadata.get('converged')
         if not isinstance(flag, (bool, np.bool_)) or not flag:
             raise ValueError('checkpoint explicitly reports unconverged SCF; assumption cannot override it')
@@ -104,22 +132,46 @@ def _load_checkpoint(path, assume_converged):
         raise ValueError(f'MO coefficients fail AO-metric orthonormality: {metric_error}')
     f = (s@c*e[None, :])@c.T@s
     fock_residual = None
+    finalization = {}
     operator_source = 'complete_saved_dimer_MO_eigenoperator'
     if metadata is not None and 'fock_hartree' in metadata:
         saved_fock = _real_array(metadata['fock_hartree'], 'fock_hartree')
         if saved_fock.shape != (n, n) or not np.allclose(saved_fock, saved_fock.T, atol=1e-11, rtol=1e-10):
             raise ValueError('saved Fock matrix has invalid shape or symmetry')
         fock_residual = float(np.max(np.abs(saved_fock-f)))
+        if fock_residual > 1e-6 and canonicalize_embedded and charges is not None:
+            # The last SCF diagonalization uses the preceding density. Project the
+            # independently saved F(final DM) only after checking stationarity
+            # and the occupied projector. Keep the native checkpoint untouched.
+            nocc = int(np.count_nonzero(occ))
+            mo_fock = c.T @ saved_fock @ c
+            ov_error = float(np.max(abs(mo_fock[:nocc,nocc:]), initial=0.))
+            if ov_error > 1e-6:
+                raise ValueError(f'final embedded Fock occupied/virtual residual {ov_error:g} Hartree; tighten SCF')
+            values, rotation = np.linalg.eigh(mo_fock)
+            shift = float(np.max(abs(values-e)))
+            mixing = float(np.linalg.norm(rotation[nocc:,:nocc]))
+            if shift > 1e-5 or mixing > 1e-4:
+                raise ValueError(f'embedded finalization changed orbital energies or occupied space: {shift:g} Ha, {mixing:g}; tighten SCF')
+            finalization = dict(native_AO_residual_Eh=fock_residual, occupied_virtual_residual_Eh=ov_error,
+                                max_eigenvalue_change_Eh=shift, occupied_rotation_frobenius=mixing)
+            c = c @ (rotation * np.where(rotation.diagonal() < 0, -1., 1.))
+            e = values
+            sc = s @ c
+            fock_residual = float(np.max(np.abs(saved_fock-(sc*e)@sc.T)))
         if fock_residual > 1e-6:
             raise ValueError('saved Fock and complete MO eigenoperator disagree by more than 1e-6 Hartree')
         f = saved_fock
         operator_source = 'saved_fock_matrix'
     record = {'path': str(path), 'sha256': _sha256(path), 'energy_hartree': float(energy),
+              'point_charges_bohr_e': charges,
               'convergence': convergence, 'converged': True, 'ao_count': n,
               'mo_metric_error': metric_error, 'saved_fock_residual_hartree': fock_residual,
               'operator_source': operator_source,
               'model': _text(metadata['model']) if metadata and 'model' in metadata else None,
               'class': _text(metadata['source_class']) if metadata and 'source_class' in metadata else 'unknown_from_standard_checkpoint'}
+    if finalization:
+        record['final_density_canonicalization'] = finalization
     return SimpleNamespace(mol=mol, mo_coeff=c, mo_energy=e, mo_occ=occ), s, f, record
 
 
@@ -161,7 +213,7 @@ def _ao_mapping(ma, mb, md, selections):
     return order
 
 
-def calculate_from_checkpoints(job):
+def calculate_from_checkpoints(job, *, canonicalize_embedded=False):
     """Evaluate a parsed TransferControl without constructing or running SCF."""
     from pyscf import lib
     started = time.perf_counter()
@@ -170,22 +222,36 @@ def calculate_from_checkpoints(job):
         raise ValueError('saved checkpoints do not define a frozen-density Hamiltonian')
     validate_output(job.output, [Path(job.provenance['path']), *job.checkpoints.values()])
     lib.num_threads(job.config.threads)
-    loaded = {name: _load_checkpoint(job.checkpoints[name], job.assume_converged)
-              for name in ('fragment_a', 'fragment_b', 'dimer')}
-    mfa, sa, _, _ = loaded['fragment_a']
-    mfb, sb, _, _ = loaded['fragment_b']
+    # POD2 uses the saved final-density Fock. Apply the same stationarity and
+    # occupied-subspace checks in standalone postprocessing and the workflow.
+    finalize = canonicalize_embedded or 'pod2' in job.methods
+    loaded = {name: _load_checkpoint(job.checkpoints[name], job.assume_converged,
+                                     canonicalize_embedded=finalize)
+              for name in job.checkpoints}
     mfd, s, fock, _ = loaded['dimer']
     records = {name: value[3] for name, value in loaded.items()}
+    charges = records['dimer']['point_charges_bohr_e']
+    if any(r['point_charges_bohr_e'] != charges for r in records.values()):
+        raise ValueError('A, B and AB require identical external point charges in the same frame')
     models = [record['model'] for record in records.values()]
     known_models = {model for model in models if model is not None}
     if len(known_models) > 1:
         raise ValueError('fragment and dimer checkpoint electronic methods differ')
-    order = _ao_mapping(mfa.mol, mfb.mol, mfd.mol, job.atom_indices)
-    s, fock = s[np.ix_(order, order)], fock[np.ix_(order, order)]
-    mfd.mo_coeff = mfd.mo_coeff[order, :]
-    na = mfa.mol.nao_nr()
-    if not np.allclose(s[:na, :na], sa, atol=1e-11, rtol=1e-10) or not np.allclose(s[na:, na:], sb, atol=1e-11, rtol=1e-10):
-        raise ValueError('fragment and dimer AO overlap metrics do not match')
+    order = mfa = mfb = None
+    groups = job.atom_indices
+    if tuple(job.methods) != ('pod2',):
+        mfa, sa, _, _ = loaded['fragment_a']
+        mfb, sb, _, _ = loaded['fragment_b']
+        order = _ao_mapping(mfa.mol, mfb.mol, mfd.mol, groups)
+        s, fock = s[np.ix_(order, order)], fock[np.ix_(order, order)]
+        mfd.mo_coeff = mfd.mo_coeff[order, :]
+        na = mfa.mol.nao_nr()
+        if not np.allclose(s[:na, :na], sa, atol=1e-11, rtol=1e-10) or not np.allclose(s[na:, na:], sb, atol=1e-11, rtol=1e-10):
+            raise ValueError('fragment and dimer AO overlap metrics do not match')
+        if groups is None:
+            groups = (list(range(mfa.mol.natm)), list(range(mfa.mol.natm, mfd.mol.natm)))
+    if groups is None or any(not 0 <= i < mfd.mol.natm for group in groups for i in group):
+        raise ValueError('fragment atom index missing or outside the dimer')
     xp, device, gpu_runtime = np, None, None
     if job.config.backend == 'gpu':
         import cupy as xp
@@ -195,13 +261,13 @@ def calculate_from_checkpoints(job):
                        'runtime_version': xp.cuda.runtime.runtimeGetVersion(),
                        'projection_array_module': xp.__name__}
     s, fock = xp.asarray(s), xp.asarray(fock)
-    a, b = ([(mol.atom_symbol(i), tuple(mol.atom_coord(i, unit='Angstrom')))
-             for i in range(mol.natm)] for mol in (mfa.mol, mfb.mol))
+    mol = mfd.mol
+    a, b = ([(mol.atom_symbol(i), tuple(mol.atom_coord(i, unit='Angstrom'))) for i in group] for group in groups)
     result = _evaluate_transfer(mfa, mfb, mfd, {'dipro': fock}, s, config=job.config,
                                 methods=job.methods, carriers=job.carriers,
                                 assume_equivalent=job.assume_equivalent, orbital_indices=job.orbital_indices,
                                 xp=xp, scf_records=records, timings={}, started=started, device=device,
-                                gpu_runtime=gpu_runtime, a=a, b=b, ao_order=order)
+                                gpu_runtime=gpu_runtime, a=a, b=b, ao_order=order, atom_groups=groups)
     # SCF settings come from the checkpoints, never from SCFConfig defaults.
     result['input'].pop('config')
     result['input']['postprocessing'] = {
@@ -211,13 +277,17 @@ def calculate_from_checkpoints(job):
         'max_pair_leakage': job.config.max_pair_leakage,
         'atom_indices_zero_based': job.atom_indices,
     }
+    if charges is not None:
+        result['input']['embedding'] = {'point_charges_bohr_e': charges,
+                                        'mm_net_charge_e': math.fsum(row[3] for row in charges)}
     result['input']['checkpoints'] = {name: {'path': record['path'], 'sha256': record['sha256']}
                                       for name, record in records.items()}
     import json
     result['input_sha256'] = hashlib.sha256(json.dumps(result['input'], sort_keys=True).encode()).hexdigest()
     result.update({'workflow': 'saved_pyscf_checkpoints', 'scf_executed': False,
                    'scope': 'neutral_closed_shell_frozen_geometry_saved_operator',
-                   'environment_model': 'not_reconstructed_or_verified_from_saved_results',
+                   'environment_model': ('finite_fixed_point_charges' if charges is not None else
+                                         'not_reconstructed_or_verified_from_saved_results'),
                    'operator_source': records['dimer']['operator_source'],
                    'control': job.provenance,
                    'model_consistency': 'verified_export_metadata' if all(models) else 'not_available_in_standard_checkpoint',

@@ -1,6 +1,7 @@
 """Analytical periodic graphs, parameter integrity and charge workflow wiring."""
 from contextlib import redirect_stdout
 import copy
+import csv
 import importlib.util
 import io
 import json
@@ -73,6 +74,16 @@ class CarrierPhysicsTests(unittest.TestCase):
         self.np.testing.assert_allclose(reference['diffusion_tensor_m2_s'],0,atol=1e-34)
         self.assertEqual(rank,0)
 
+    def test_bounded_network_separates_transient_slope_from_transport(self):
+        from wren.transport.simulation import analyze
+        grid = self.np.linspace(0., 1., 5)
+        positions = self.np.zeros((4, 5, 3))
+        positions[:2, 3:, 0] = 1e-9
+        result = analyze(grid, positions, 300., .5, .25, rank=0)
+        self.np.testing.assert_array_equal(result['diffusion_tensor_m2_s'], self.np.zeros((3, 3)))
+        self.np.testing.assert_array_equal(result['einstein_mobility_tensor_cm2_Vs'], self.np.zeros((3, 3)))
+        self.assertGreater(result['finite_window_fit']['diffusion_tensor_m2_s'][0][0], 0.)
+
     def test_parallel_periodic_channels_and_triclinic_vectors_are_preserved(self):
         from wren.transport.network import build_rates
         data=self.dimer(periodic=True)
@@ -90,6 +101,63 @@ class CarrierPhysicsTests(unittest.TestCase):
         data=copy.deepcopy(self.data);data['pairs'][0]['reorganization_ev']['hole']=-1;cases.append(data)
         for data in cases:
             with self.assertRaises(ValueError):build_rates(data,'hole',300.)
+
+    def test_directional_periodic_cycle_matches_independent_finite_field_drift(self):
+        from wren.transport.network import prepare_rates
+        from wren.transport.xtp_rates import XTP_KB_EV_K, XTP_HBAR_EV_S
+        np = self.np
+        data = self.dimer()
+        data['sites'].append({'id':'C', 'position_angstrom':[3,4,0], 'free_energy_ev':{'hole':-.03,'electron':.04}})
+        base = data['pairs'][0]
+        for identity, a, b, image, forward, reverse in (
+                ('AB', 'A','B',[0,0,0],.20,.45), ('BC','B','C',[0,0,0],.30,.25),
+                ('CA','C','A',[1,1,0],.36,.32)):
+            pair = base if identity == 'AB' else copy.deepcopy(base)
+            pair.update(id=identity, source=a, target=b, image=image)
+            pair['reorganization_ev'] = {c:{'forward':forward,'reverse':reverse} for c in ('hole','electron')}
+            if pair is not base:
+                data['pairs'].append(pair)
+        kt = XTP_KB_EV_K * 300
+        for carrier, charge in [('hole',1), ('electron',-1)]:
+            _, edges, rows, pi, rank, mobility, reference = prepare_rates(data, carrier, 300., exact_max_sites=1)
+            self.assertEqual(rank, 1)
+            self.assertIsNone(reference)
+            def field_drift(field):
+                generator = np.zeros((3, 3))
+                local = np.zeros((3, 3))
+                for e, row in zip(edges, rows, strict=True):
+                    d = np.array(e.displacement)
+                    lam = row['reorganization_ev']
+                    delta = row['delta_g_ev'] - charge*(field @ d)
+                    rate = (2*math.pi/XTP_HBAR_EV_S * row['coupling_ev']**2
+                            / math.sqrt(4*math.pi*lam*kt) * math.exp(-(lam+delta)**2/(4*lam*kt)))
+                    generator[e.source, e.target] += rate
+                    generator[e.source, e.source] -= rate
+                    local[e.source] += rate*d
+                system = generator.T.copy()
+                system[-1] = 1.
+                prob = np.linalg.solve(system, [0,0,1])
+                return prob, prob @ local
+            prob, baseline = field_drift(np.zeros(3))
+            np.testing.assert_allclose(pi, prob, rtol=1e-12)
+            self.assertGreater(np.linalg.norm(baseline), .01)
+            np.testing.assert_allclose(mobility['zero_field_drift_m_s'], baseline, atol=1e-12)
+            for field_step in (1000., 500.):
+                derivative = np.array([(field_drift(axis)[1] - field_drift(-axis)[1]) / (2*field_step)
+                                       for axis in field_step*np.eye(3)]).T
+                np.testing.assert_allclose(mobility['tensor_cm2_Vs'], 1e4*charge*derivative, rtol=1e-8, atol=1e-11)
+
+    def test_directional_symmetric_limit_and_bounded_dimer(self):
+        from wren.transport.network import prepare_rates
+        from wren.transport.xtp_rates import XTP_KB_EV_K
+        for data in (self.data, self.dimer()):
+            data['pairs'][0]['reorganization_ev']['hole'] = {'forward':.30,'reverse':.30}
+            _, _, _, _, rank, mobility, reference = prepare_rates(data, 'hole', 300.)
+            einstein = self.np.array(reference['diffusion_tensor_m2_s'])*1e4/(300*XTP_KB_EV_K)
+            self.np.testing.assert_allclose(mobility['tensor_cm2_Vs'], einstein, atol=1e-20)
+            if data is not self.data:
+                self.assertEqual(rank, 0)
+                self.np.testing.assert_array_equal(mobility['tensor_cm2_Vs'], self.np.zeros((3,3)))
 
     def test_piecewise_constant_observations_do_not_interpolate_future_hops(self):
         from wren.models import Edge
@@ -156,6 +224,9 @@ class CarrierWorkflowTests(unittest.TestCase):
         report=json.loads((self.root/'cube-results/workflow.json').read_text())
         self.assertEqual(report['calculations']['charge-carrier']['status'],'completed')
         self.assertTrue(report['tasks']['kmc']['outputs']['network']['reused'])
+        record = json.loads((self.root/'result/result.json').read_text())
+        self.assertEqual(record['carriers']['hole']['xtp_rate_comparison']['reason'], 'no_site_four_point_terms')
+        self.assertFalse((self.root/'result/hole_xtp_rates.csv').exists())
         (self.root/'result/hole.kmc').write_text('tampered')
         with self.assertRaisesRegex(ValueError,'missing/changed'):run_workflow(control,resume=True)
 
@@ -200,7 +271,7 @@ class CarrierWorkflowTests(unittest.TestCase):
                 'relaxation_ev':{'charged_relaxation':.18,'neutral_relaxation':.12},
                 'energies_hartree':{'Eq_Rq':-9.,'E0_R0':-10.}}}}
             path=self.root/f'reorg{i}.json';path.write_text(json.dumps(data));paths[str(i)]=str(path)
-        settings={'carriers':['hole'],'site-energy-model':'uniform'};sources={}
+        settings={'carriers':['hole'],'site-energy-model':'uniform','pair-reorganization-model':'four-point-equivalent'};sources={}
         data=assemble(self.root/'manifest.json',self.root/'couplings.csv',paths,settings,sources)
         self.assertEqual(data['sites'][1]['position_angstrom'],[5,0,0])
         self.assertAlmostEqual(data['pairs'][0]['coupling_ev']['hole'],.01)
@@ -221,6 +292,101 @@ class CarrierWorkflowTests(unittest.TestCase):
         self.assertEqual(len(assembled['pairs']),2)
         path=self.root/'reorg2.json';bad=json.loads(path.read_text());bad['results']['hole']['relaxation_ev']['charged_relaxation']=.3;path.write_text(json.dumps(bad))
         with self.assertRaisesRegex(ValueError,'inequivalent'):assemble(self.root/'manifest.json',self.root/'couplings.csv',paths,settings,{})
+        from wren.transport.network import build_rates
+        from wren.rates import KB
+        manifest.update(frame=7,time_ps=23.)
+        site_csv = self.root/'sites.csv'
+        site_csv.write_text('frame,time_ps,mol,IE_site_eV,EA_site_eV\n7,23,2,6.1,3.1\n7,23,1,6,3\n')
+        for carrier, sign in (('hole',1), ('electron',-1)):
+            for i in (1,2):
+                p = Path(paths[str(i)])
+                existing = json.loads(p.read_text())
+                existing['results']['electron'] = existing['results']['hole']
+                p.write_text(json.dumps(existing))
+            (self.root/'both.csv').write_text('dimer,mol_i,mol_j,VH_meV,VL_meV\n1_2,1,2,10,10\n1_2_img_m1,1,2,10,10\n')
+            options = {'carriers':[carrier], 'site-energy-model':'dos','site-energies':str(site_csv),
+                       'pair-reorganization-model':'four-point-mean'}
+            data = assemble(self.root/'manifest.json',self.root/'both.csv',paths,options,{},manifest=manifest)
+            _,_,rows,_,_ = build_rates(data,carrier,300.)
+            self.assertAlmostEqual(rows[0]['delta_g_ev'], sign*.1)
+            self.assertAlmostEqual(rows[1]['delta_g_ev'], -sign*.1)
+            self.assertAlmostEqual(rows[0]['rate_s_1']/rows[1]['rate_s_1'], math.exp(-sign*.1/(KB*300)))
+            self.assertAlmostEqual(rows[0]['reorganization_ev'],.36)
+        site_csv.write_text('frame,time_ps,mol,EA_site_eV\n7,23,1,3.1\n')
+        with self.assertRaisesRegex(ValueError, 'incomplete'):
+            assemble(self.root/'manifest.json',self.root/'both.csv',paths,options,{},manifest=manifest)
+
+    def test_four_points_to_directional_xtp_rates_via_control(self):
+        from wren.transport.assembly import HARTREE_EV
+        from wren.workflow.runner import run_workflow
+        sites = [{'id': key, 'transport_position_angstrom': [i*5, 0, 0]}
+                 for i, key in enumerate(('A', 'B'))]
+        manifest = {'schema': 'cube-dimers-1', 'coordinate_unit': 'Angstrom',
+                    'lattice_angstrom': [[10,0,0],[0,10,0],[0,0,10]], 'monomers': sites,
+                    'dimers': [{'id':'AB', 'mol_i':'A', 'mol_j':'B', 'image':[0,0,0]},
+                               {'id':'BA_img', 'mol_i':'B', 'mol_j':'A', 'image':[1,0,0]}]}
+        (self.root/'manifest.json').write_text(json.dumps(manifest))
+        (self.root/'pairs.csv').write_text('dimer,mol_i,mol_j,VL_meV\nAB,A,B,10\nBA_img,B,A,10\n')
+        for key, neutral, charged, site in [('A', .08, .22, 0.), ('B', .13, .17, .05)]:
+            row = {'relaxation_ev': {'neutral_relaxation':neutral, 'charged_relaxation':charged},
+                   'energies_hartree': {'Eq_Rq': site/HARTREE_EV, 'E0_R0':0.}}
+            (self.root/f'{key}.json').write_text(json.dumps({'schema':'cube-reorganization-1',
+                             'status':'completed', 'results':{'electron':row}}))
+        (self.root/'index.json').write_text(json.dumps({'A':'A.json', 'B':'B.json'}))
+        self.path.write_text('$kmc\ndo=1\nmanifest=manifest.json\ncouplings=pairs.csv\n'
+                             'reorganization=index.json\nsite-energy-model=four-point-adiabatic\n'
+                             'carriers=electron\noutput=out\ntrajectories=32\nsamples=11\n'
+                             'duration=1e-10\nrelative-tolerance=100\n$end\n')
+        with redirect_stdout(io.StringIO()):
+            run_workflow(load_input(self.path))
+        output = self.root/'out'
+        record = json.loads((output/'result.json').read_text())
+        name = 'electron_xtp_rates.csv'
+        self.assertIn(name, record['output_sha256'])
+        carrier = record['carriers']['electron']
+        self.assertTrue(carrier['xtp_rate_comparison']['used_for_trajectories'])
+        self.assertNotIn('einstein_mobility_tensor_cm2_Vs', carrier['estimate'])
+        self.assertNotIn('einstein_mobility_tensor_cm2_Vs', carrier['exact_reference'])
+        self.assertEqual(carrier['mobility']['method'], 'stationary_drift_field_derivative')
+        with (output/name).open() as stream:
+            ab, ba, image_ba, image_ab = list(csv.DictReader(stream))
+        # Independently computed by tests/reference/xtp_carrier_rates.cc using XTP 92d06d7a.
+        for row, ref, lam in [(ab,103052501523.57903,.25), (ba,235491668742.87726,.35)]:
+            self.assertTrue(math.isclose(float(row['xtp_rate_s_1']), ref, rel_tol=2e-13))
+            self.assertAlmostEqual(float(row['xtp_inner_lambda_ev']), lam)
+            self.assertAlmostEqual(float(row['kmc_lambda_ev']), lam)
+            self.assertEqual(row['kmc_rate_s_1'], row['xtp_rate_s_1'])
+            self.assertEqual(row['xtp_status'], 'ok')
+        self.assertEqual(image_ba['xtp_rate_s_1'], ba['xtp_rate_s_1'])
+        self.assertEqual(image_ab['xtp_rate_s_1'], ab['xtp_rate_s_1'])
+        self.assertEqual(image_ba['image_a'], '1')
+        self.assertEqual(image_ab['image_a'], '-1')
+        p_a, p_b = carrier['stationary_probabilities']
+        self.assertAlmostEqual(p_b / p_a, float(ab['kmc_rate_s_1'])/float(ba['kmc_rate_s_1']), places=13)
+        rates = json.loads((output/'electron_rates.json').read_text())
+        self.assertEqual(rates[0]['rate_s_1'], float(ab['kmc_rate_s_1']))
+        channel = (output/'electron.kmc').read_text().splitlines()[2].split()
+        self.assertEqual(float(channel[2]), float(ab['xtp_rate_s_1']))
+        (output/name).write_text('incomplete comparison\n')
+        with self.assertRaisesRegex(ValueError, 'missing/changed'):
+            run_workflow(load_input(self.path), resume=True)
+
+        # An older averaged archive with the original site terms can be upgraded.
+        data = json.loads((output/'network.json').read_text())
+        for pair in data['pairs']:
+            pair['reorganization_ev']['electron'] = .30
+        data['provenance']['pair_reorganization_model'] = 'four-point-mean'
+        (self.root/'archived.json').write_text(json.dumps(data))
+        self.path.write_text('$kmc\ndo=1\ncarriers=electron\ninput=archived.json\noutput=restored\n'
+                             'duration=1e-11\ntrajectories=8\nsamples=5\n$end\n')
+        with redirect_stdout(io.StringIO()):
+            run_workflow(load_input(self.path))
+        self.assertEqual(rates, json.loads((self.root/'restored/electron_rates.json').read_text()))
+        del data['provenance']['site_four_point_relaxation_ev']
+        (self.root/'archived.json').write_text(json.dumps(data))
+        self.path.write_text(self.path.read_text().replace('$end','pair-reorganization-model=four-point-directional\n$end'))
+        with self.assertRaisesRegex(ValueError, 'needs both lambdas'):
+            run_workflow(load_input(self.path))
 
 
 if __name__=='__main__':unittest.main()

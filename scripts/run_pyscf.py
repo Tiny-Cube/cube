@@ -21,6 +21,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('xyz', nargs='+', type=Path, help='one or more monomer/dimer XYZ files')
     parser.add_argument('--output-dir', required=True, type=Path)
+    parser.add_argument('--mm-charges', type=Path, help='fixed MM sites, x y z (Angstrom) q (e), same frame as all XYZ')
     parser.add_argument('--backend', choices=('cpu', 'gpu'), default='cpu')
     parser.add_argument('--basis', default='def2-svp')
     parser.add_argument('--xc', default='b3lyp', help='RKS functional or hf for RHF')
@@ -33,13 +34,20 @@ def main(argv=None):
     parser.add_argument('--max-memory-mb', type=int, default=4000)
     args = parser.parse_args(argv)
     try:
-        config = SCFConfig(**{key: value for key, value in vars(args).items() if key not in ('xyz', 'output_dir')})
+        config = SCFConfig(**{key: value for key, value in vars(args).items() if key not in ('xyz', 'output_dir', 'mm_charges')})
         config.validate()
         sources = [path.expanduser().resolve() for path in args.xyz]
         if len({p.stem for p in sources}) != len(sources):
             raise ValueError('XYZ basenames must be unique because they name the output files')
+        environment = None
+        if args.mm_charges is not None:
+            from wren.workflow.embedding import read_charges
+            if config.backend != 'cpu':
+                raise ValueError('checkpoint generation with --mm-charges currently supports CPU PySCF')
+            environment = read_charges(args.mm_charges)
         atoms = [read_xyz(path) for path in sources]
-        destinations = [[validate_output((args.output_dir.expanduser()/f'{path.stem}{suffix}').resolve(), sources)
+        protected = sources + ([args.mm_charges] if environment is not None else [])
+        destinations = [[validate_output((args.output_dir.expanduser()/f'{path.stem}{suffix}').resolve(), protected)
                          for suffix in ('.chk', '.log', '.status.json')] for path in sources]
         from pyscf import gto, lib
         from wren.quantum.checkpoints import save_transfer_checkpoint
@@ -58,7 +66,15 @@ def main(argv=None):
                             charge=0, spin=0, cart=False, output=str(log), verbose=4,
                             max_memory=config.max_memory_mb)
                 mf = mol.RHF() if config.xc.lower() == 'hf' else mol.RKS(xc=config.xc)
-                mf = mf.density_fit(auxbasis=config.auxbasis)
+                if config.auxbasis.lower() != 'none':
+                    mf = mf.density_fit(auxbasis=config.auxbasis)
+                if environment is not None:
+                    from pyscf import qmmm
+                    environment.validate_qm(zip(mol.elements, mol.atom_coords(unit='Angstrom')))
+                    mf = qmmm.mm_charge(mf, environment.coordinates_angstrom, environment.charges_e,
+                                        unit='Angstrom')
+                    environment.assert_attached(mf)
+                    record['embedding'] = environment.payload()
                 mf.conv_tol, mf.max_cycle, mf.direct_scf_tol = config.conv_tol, config.max_cycle, 1e-13
                 if hasattr(mf, 'grids'):
                     mf.grids.level = config.grid_level

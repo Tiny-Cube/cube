@@ -6,11 +6,13 @@ from pathlib import Path
 from wren import reorganization as core
 from wren.quantum.cli import _write_result
 from wren.quantum.transfer import _versions
-from . import embedding as embedding_module, reorganization, scf
+from . import embedding as embedding_module, minimum_modes, reorganization, scf
 from .control import scf_config
+from .minimum_modes import exclusive_frequency_output
 from .dimers import file_hash, fingerprint
 
 
+@exclusive_frequency_output
 def calculate_scf_pair(atoms, settings, directory, *, state_a, state_b, resume=False, embedding=None):
     from pyscf.data import elements
     from pyscf.data.nist import HARTREE2EV
@@ -30,26 +32,33 @@ def calculate_scf_pair(atoms, settings, directory, *, state_a, state_b, resume=F
                'scf': asdict(config), 'opt_maxsteps': settings['opt-maxsteps'], 'versions': _versions(),
                'embedding': embedding.fingerprint if embedding else None,
                'implementation_sha256': {Path(p).name: file_hash(p) for p in (
-                   __file__, scf.__file__, reorganization.__file__, embedding_module.__file__)},
+                   __file__, scf.__file__, reorganization.__file__, embedding_module.__file__, minimum_modes.__file__)},
                'algebra_sha256': file_hash(core.__file__)}
+    frequency = reorganization.frequency_options(settings)
+    if frequency:
+        request['frequency'] = frequency
     key = fingerprint(request)
     if output.exists():
         old = json.loads(output.read_text())
         if not resume or old.get('fingerprint') != key:
             raise ValueError(f'existing state-pair task {directory}; use --resume with identical inputs')
-        if old.get('status') != 'completed':
+        if old.get('status') == 'completed':
+            for name, digest in old['output_sha256'].items():
+                if not (directory/name).is_file() or file_hash(directory/name) != digest:
+                    raise ValueError(f'cannot resume: state-pair output changed: {name}')
+            return {**old, 'reused': True}
+        if not frequency:
             raise ValueError('existing incomplete SCF state-pair job; use a fresh output directory')
-        for name, digest in old['output_sha256'].items():
-            if not (directory/name).is_file() or file_hash(directory/name) != digest:
-                raise ValueError(f'cannot resume: state-pair output changed: {name}')
-        return {**old, 'reused': True}
     elif directory.exists() and any(directory.iterdir()):
         raise ValueError(f'untracked state-pair outputs in {directory}')
     record = {'schema': 'wren-scf-pair-1', 'method': '4-points', 'status': 'running', 'fingerprint': key,
               'input': request, 'environment': settings['environment'], 'reused': False}
     directory.mkdir(parents=True, exist_ok=True)
-    with output.open('x') as initial:
-        json.dump(record, initial)
+    if frequency and resume and output.is_file():
+        _write_result(output, record)
+    else:
+        with output.open('x') as initial:
+            json.dump(record, initial)
     try:
         if embedding is not None:
             embedding_module.snapshot(embedding, directory/'mm-environment.json')
@@ -57,7 +66,7 @@ def calculate_scf_pair(atoms, settings, directory, *, state_a, state_b, resume=F
         for k, state in states.items():
             geometries[k], optimization[k] = reorganization._optimize(
                 geometries.get('a', atoms), config, state.charge, directory, settings['opt-maxsteps'],
-                spin=state.multiplicity - 1, label='state_'+k, resume=resume, embedding=embedding)
+                spin=state.multiplicity - 1, label='state_'+k, resume=resume, embedding=embedding, frequency=frequency)
         points = {}
         for sector, geometry in (('a','a'), ('b','a'), ('b','b'), ('a','b')):
             state = states[sector]
@@ -66,6 +75,8 @@ def calculate_scf_pair(atoms, settings, directory, *, state_a, state_b, resume=F
                 charge=state.charge, spin=state.multiplicity - 1, embedding=embedding, resume=resume)
         energies = core.FourPointEnergies(*(p['energy_hartree'] for p in points.values()), unit='hartree')
         analysis = core.analyze_four_point_pair(state_a, state_b, energies)
+        if frequency:
+            analysis['diagnostics']['minima_verified'] = True
         relaxation_ev = {k: value * HARTREE2EV for k, value in analysis['relaxation'].items()}
         if min(relaxation_ev['on_a'], relaxation_ev['on_b']) < -1e-5:
             raise RuntimeError('negative SCF surface deformation; inspect geometries and SCF solutions')

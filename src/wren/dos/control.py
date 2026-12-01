@@ -4,12 +4,26 @@ from pathlib import Path
 
 from wren.quantum.config import SCFConfig
 
-FIELDS = {'do', 'mode', 'input', 'xyz', 'output', 'molecules', 'sigma', 'points', 'emin', 'emax',
+THOLE_FIELDS = {'frames', 'environment-data', 'site-energies', 'temperature', 'neutral-fchk', 'cation-fchk', 'anion-fchk',
+                'gdma-executable', 'gdma-workers', 'inner-radius', 'outer-radius'}
+RESOURCE_FIELDS = {'cpu-cores', 'gpu-count'}
+FIELDS = THOLE_FIELDS | RESOURCE_FIELDS | {'checkpoint-dirs', 'do', 'mode', 'input', 'xyz', 'output', 'molecules', 'sigma', 'points', 'emin', 'emax',
           'kmesh', 'kmesh-study', 'spin-degeneracy', 'dos-backend', 'qc-engine', 'method', 'basis-set', 'auxbasis',
           'threads', 'grid-level', 'conv-tol', 'max-cycle', 'max-memory-mb', 'pseudo', 'precision', 'max-atoms',
           'site-projections', 'degeneracy-tol-ev', 'element-projections', 'solver',
           'kpm-moments', 'kpm-trace', 'kpm-vectors', 'kpm-seed', 'kpm-bounds-ev',
           'periodic-reference', 'reference-file', 'reference-label', 'block-size-frames'}
+
+
+def _checkpoint_dirs(raw, base):
+    value = raw.get('checkpoint-dirs', [])
+    dirs = value if isinstance(value, list) else str(value).split(',')
+    if any(not isinstance(d, str) or not d.strip() for d in dirs):
+        raise ValueError('checkpoint-dirs needs directories separated by commas')
+    resolved = [(base / Path(d.strip()).expanduser()).resolve() for d in dirs]
+    if any(d.exists() and not d.is_dir() for d in resolved):
+        raise ValueError('checkpoint-dirs must refer to directories')
+    return list(dict.fromkeys(map(str, [*resolved, (base/'cube-results/qc/one-mol').resolve()])))
 
 
 def _mesh(parts):
@@ -36,10 +50,18 @@ def normalize(raw, base):
             raise ValueError(f'DOS {key} must be integer')
         return int(result) if integer else result
     mode = str(raw.get('mode', 'monomer-orbitals')).lower()
+    if mode == 'gdma-thole':
+        return _thole_settings(raw, base, number)
+    if set(raw) & THOLE_FIELDS:
+        raise ValueError('GDMA/Thole settings require mode=gdma-thole')
     molecular = mode in ('monomer-orbitals', 'vertical-dscf')
     if not molecular and mode not in ('periodic', 'tight-binding'):
-        raise ValueError('DOS mode must be monomer-orbitals, vertical-dscf, periodic or tight-binding')
+        raise ValueError('DOS mode must be monomer-orbitals, vertical-dscf, periodic, tight-binding or gdma-thole')
     result = {'mode': mode}
+    if molecular:
+        result['checkpoint-dirs'] = _checkpoint_dirs(raw, base)
+    elif 'checkpoint-dirs' in raw:
+        raise ValueError('checkpoint-dirs applies to molecular SCF jobs only')
     solver = str(raw.get('solver', 'diagonalization')).lower()
     if 'solver' in raw or any(key.startswith('kpm-') for key in raw):
         if mode != 'tight-binding' or solver not in ('diagonalization', 'kpm'):
@@ -176,4 +198,81 @@ def normalize(raw, base):
     SCFConfig(basis=result['basis-set'], xc=result['method'], auxbasis=result['auxbasis'],
               grid_level=result['grid-level'], threads=result['threads'], max_cycle=result['max-cycle'],
               max_memory_mb=result['max-memory-mb'], conv_tol=result['conv-tol']).validate()
+    if 'cpu-cores' in raw:
+        result['cpu-cores'] = number('cpu-cores', None, integer=True, minimum=1)
+        result['threads'] = min(result['threads'], result['cpu-cores'])
+    if 'gpu-count' in raw:
+        count = number('gpu-count', None, integer=True)
+        if count > 1:
+            raise ValueError('parallel execution on multiple GPUs is implemented for gdma-thole')
+        if not count and (result['dos-backend']=='gpu' or (mode!='tight-binding' and result['qc-engine']=='gpu-pyscf')):
+            raise ValueError('gpu-count=0 requires CPU backends')
+        if count and result['dos-backend']=='cpu' and (mode=='tight-binding' or result['qc-engine']=='pyscf'):
+            raise ValueError('gpu-count=1 requires a GPU backend for the selected DOS mode')
+        result['gpu-count'] = count
     return result
+
+
+def _thole_settings(raw, base, number):
+    common = {'mode', 'do', 'input', 'frames', 'temperature', 'output'}
+    refs = ('neutral-fchk', 'cation-fchk', 'anion-fchk')
+    qc = {'qc-engine', 'method', 'basis-set', 'auxbasis', 'threads', 'grid-level',
+          'conv-tol', 'max-cycle', 'max-memory-mb'}
+    site_csv = 'site-energies' in raw
+    archived = site_csv or 'environment-data' in raw
+    source_keys = ('site-energies',) if site_csv else (('environment-data',) if archived else refs)
+    allowed = common | RESOURCE_FIELDS | set(source_keys)
+    if not site_csv:
+        allowed |= {'inner-radius', 'outer-radius'}
+    if not archived:
+        allowed |= {'checkpoint-dirs', 'gdma-workers', 'gdma-executable', *qc}
+    if extra := set(raw) - allowed:
+        raise ValueError('unsupported fields for this gdma-thole input: ' + ', '.join(sorted(extra)))
+    cfg = {'mode': 'gdma-thole', 'temperature': number('temperature', 300, strict=True),
+           'inner-radius': number('inner-radius', 30, strict=True),
+           'outer-radius': number('outer-radius', 50, strict=True),
+           'output': str((base / Path(raw.get('output', 'dos-results')).expanduser()).resolve())}
+    if cfg['inner-radius'] > cfg['outer-radius']:
+        raise ValueError('inner-radius must not exceed outer-radius')
+    if 'frames' in raw:
+        parts = raw['frames'] if isinstance(raw['frames'], list) else str(raw['frames']).split(',')
+        frames = [int(str(f).strip()) for f in parts]
+        if not frames or min(frames) < 0 or len(set(frames)) != len(frames):
+            raise ValueError('frames needs distinct nonnegative MD frame IDs')
+        cfg['frames'] = frames
+    for key in ('input', *source_keys):
+        if key not in raw or not str(raw[key]).strip():
+            raise ValueError(f'gdma-thole requires {key}')
+        path = (base / Path(raw[key]).expanduser()).resolve()
+        if not (path.is_dir() if key == 'environment-data' else path.is_file()):
+            raise ValueError(f'invalid DOS {key} path: {path}')
+        if path == Path(cfg['output']):
+            raise ValueError('use a separate DOS output directory')
+        cfg[key] = str(path)
+    from .resources import available_cpus
+    cfg['cpu-cores'] = number('cpu-cores', min(4,len(available_cpus())), integer=True, minimum=1)
+    cfg['gpu-count'] = number('gpu-count', 0 if archived else 1, integer=True)
+    if archived and cfg['gpu-count']:
+        raise ValueError('archived DOS postprocessing only needs CPU; use gpu-count=0')
+    if not archived:
+        cfg['checkpoint-dirs'] = _checkpoint_dirs(raw, base)
+        cfg.update({'qc-engine': str(raw.get('qc-engine', 'gpu-pyscf' if cfg['gpu-count'] else 'pyscf')).lower(),
+                    'method': raw.get('method', 'M06-2X'), 'basis-set': raw.get('basis-set', '6-311+G(d,p)'),
+                    'auxbasis': raw.get('auxbasis', 'def2-universal-jkfit'),
+                    'conv-tol': number('conv-tol', 1e-8, strict=True)})
+        if cfg['qc-engine'] not in ('gpu-pyscf','pyscf'):
+            raise ValueError('qc-engine must be pyscf or gpu-pyscf')
+        for key, default in [('gdma-workers', 3), ('threads', 4), ('grid-level', 4),
+                             ('max-memory-mb', 24000), ('max-cycle', 150)]:
+            cfg[key] = number(key, default, integer=True, minimum=0 if key == 'grid-level' else 1)
+        cfg['threads'] = min(cfg['threads'], cfg['cpu-cores'])
+        cfg['gdma-workers'] = min(cfg['gdma-workers'], cfg['cpu-cores'], 3)
+        if not cfg['gpu-count'] and cfg['qc-engine']=='gpu-pyscf':
+            raise ValueError('gpu-count=0 requires qc-engine=pyscf')
+        exe = str(raw.get('gdma-executable', 'gdma')).strip()
+        if not exe:
+            raise ValueError('empty GDMA executable')
+        cfg['gdma-executable'] = str((base / Path(exe).expanduser()).resolve()) if '/' in exe else exe
+        from wren.workflow.control import scf_config
+        scf_config(cfg).validate()
+    return cfg

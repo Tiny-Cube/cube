@@ -1,0 +1,69 @@
+$charge-carrier
+do = 1
+get_dimers_monomers = 0
+one-mol = 0
+two-mol = 1
+reorganization-energy = 0
+kmc = 1
+$end
+$density-of-states
+do = 1
+dos = 1
+$end
+
+$device_source
+total_cpu = 32
+total_gpu = 8
+total_mem = 256GB
+$end
+$two-mol
+do = 1
+input = data/geometry.h5
+qc-engine = gpu-pyscf
+gpu-count = 8
+cpu-cores = 32
+threads = 4
+max-memory-mb = 24000
+method = b3lyp
+basis-set = 6-31G(d,p)
+auxbasis = def2-universal-jkfit
+grid-level = 3
+conv-tol = 1e-10
+max-cycle = 100
+transfer-integrals-method = POD2
+carriers = electron
+use-qmmm = true
+output = results/pairs
+$end
+
+$dos
+do = 1
+mode = gdma-thole
+input = data/geometry.h5
+frames = 2000
+site-energies = data/site-energies.csv
+temperature = 300
+cpu-cores = 1
+gpu-count = 0
+output = results/filling
+$end
+
+$kmc
+do = 1
+manifest = data/geometry.h5
+reorganization = data/reorganization-index.json
+site-energy-model = dos
+site-energies = data/site-energies.csv
+pair-reorganization-model = four-point-directional
+carriers = electron
+temperature = 300
+backend = gpu
+trajectories = 4096
+duration = 1e-8
+samples = 51
+max-events = 1000000
+seed = 42
+fit-start = 0.5
+relative-tolerance = 0.15
+output = results/kmc
+$end

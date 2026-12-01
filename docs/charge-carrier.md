@@ -1,6 +1,6 @@
 # Charge-carrier：控制文件到静态 KMC
 
-本分支已接入主模块内部选择、参数网络导入、量化结果组网、Marcus 速率、独立单载流子 KMC、扩散／迁移率张量与收敛诊断。当前协议是**静态快照、零电场、经典非绝热 Marcus、独立单载流子**；没有材料 GPU KMC、多粒子相互作用、有场漂移或时间依赖形貌。
+本分支已接入主模块内部选择、参数网络导入、量化结果组网、Marcus 速率、独立单载流子 KMC、扩散／迁移率张量与收敛诊断。当前协议是**静态快照、零电场、经典非绝热 Marcus、独立单载流子**；轨迹支持 CPU 和 GPU，方向模型从同一静态网络计算零场弱场响应。
 
 ## 主模块
 
@@ -56,7 +56,7 @@ $end
 
 温度 K，时间 s；每条轨迹相同物理时长。samples 至少 5，fit-start 在 0 与 0.9 之间；小于四条轨迹可以产生轨迹，但不提供可靠统计区间，报告 partial。每条轨迹达到 max-events 而时间未到时记录截断，不把余下位移固定填满来伪造完成。relative-tolerance 是统计区间范数与时间窗变化的诊断目标，不能代替时间、轨迹数、尺寸和形貌收敛研究。
 
-input 与 manifest/couplings/reorganization 两种来源互斥。材料 KMC 目前 backend 只接受 python；四语言通用 KMC1 核心仍可独立使用。
+input 与 manifest/couplings/reorganization 两种来源互斥。材料 KMC 的 backend 支持 python 和 gpu；四语言通用 KMC1 核心仍可独立使用。
 
 ## 参数网络格式
 
@@ -68,7 +68,7 @@ input 与 manifest/couplings/reorganization 两种来源互斥。材料 KMC 目�
 
 每个 pair 是一个无向周期通道，程序生成正反两条边；不要重复提供反向 pair。允许同一对位点不同镜像与自镜像。位移 `r_j-r_i+image@cell` 以 m 累积。缺失耦合不是 0；非连通正速率网络需先显式选择连通组分，避免未定义初态组分权重。当前不自动删除位点或补耦合。
 
-位点能是该载流子形成的自由能**模型**，不是自动读取的 HOMO/LUMO 能。显式 uniform 必须在网络中写零值，或在量化组网中指定 uniform，不能依赖隐含填零。成对 lambda 正反共用；Marcus 速率满足所采用位点能模型的详细平衡。参见 [VOTCA 的输运理论](https://www.votca.org/xtp/transport_theory.html) 与本仓库 [符号契约](research/transport-theory.md)。
+位点能是该载流子形成的自由能**模型**，不是自动读取的 HOMO/LUMO 能。显式 uniform 必须在网络中写零值，或在量化组网中指定 uniform，不能依赖隐含填零。成对重组能可写为 `{"forward":0.25,"reverse":0.35}`（eV），分别对应本记录的 source→target 和反向。标量输入表示两向共用。参见 [VOTCA 的输运理论](https://www.votca.org/xtp/transport_theory.html) 与本仓库 [符号契约](research/transport-theory.md)。
 
 ## 本次／已有量化结果到网络
 
@@ -80,7 +80,7 @@ manifest = mol/frame2000/manifest.json
 couplings = mol/frame2000/qc/two-mol/transfer_integrals.csv
 reorganization = reorganization-index.json
 site-energy-model = four-point-adiabatic
-pair-reorganization-model = four-point-equivalent
+pair-reorganization-model = four-point-directional
 output = results/charge-carrier
 $end
 ```
@@ -105,9 +105,9 @@ CSV 表头保持上述格式，不插入单位行；`workflow.json` 的 `csv` �
 运行失败或尚未完成时可能只有部分行，整体完成状态以 `workflow.json` 为准。
 完整的四点 JSON、优化结构、日志和检查点继续保存在各分子子目录，供审计和 KMC 读取。
 
-site-energy-model 可选 uniform（明确忽略位点无序）或 four-point-adiabatic。后者使用 `[Eq(Rq)-E0(R0)]` 的电子形成能近似，空穴为中性→阳离子，电子为中性→阴离子，单位转换为 eV；不包含熵和振动自由能，也不保证已有电子结构方法适合目标材料。
+site-energy-model 可选 uniform、four-point-adiabatic 或 dos。four-point-adiabatic 使用 `Eq(Rq)-E0(R0)` 近似形成自由能。dos 按帧、时间与分子 ID 读取位点表，空穴取 IE，电子取 −EA。
 
-自动成对重组能采用 `charged_relaxation_i + neutral_relaxation_j`，并核对反向表达式在 rtol=1e-4、atol=1e-6 eV 内一致。库内允许的微小优化数值误差不取绝对值。一般不等价分子／环境未通过该检查时，要求在显式网络中给出物理定义的成对 lambda；不会直接平均两个总重组能。冻结 MM 结果只包含该模型中的 QM 松弛，不推断 MM 外球松弛。
+从 i 到 j 的四点内重组能为 `neutral_relaxation_i + charged_relaxation_j`。默认 four-point-directional 分别将两个方向的重组能传入 Marcus 式，用于实际轨迹。显式 four-point-mean 可复算采用平均值的平衡 KMC。four-point-equivalent 额外要求两向在 rtol=1e-4、atol=1e-6 eV 内一致。来自四点的网络另写逐方向 `*_xtp_rates.csv`，包含 XTP 原始方向速率与实际抽样速率。冻结 MM 模型的外球松弛取零。[公式、符号与跨软件数值验证](site/charge-carrier-xtp.md)
 
 新提取清单保存 transport_position_angstrom。旧单体已居中，不能用其 XYZ 均值重建材料位点；仅在原始 MD 的来源哈希一致时重读原坐标。为避免误用旧缓存，提取指纹版本更新为 3；可使用新输出目录重新提取，或跳过提取并指定已有清单及可核实 MD 来源。
 
@@ -123,8 +123,8 @@ result.json 保存输入／实现哈希、模型范围、轨迹事件数、正�
 - `*_samples.npz`：等物理时间采样；截断后未知位置为 NaN，不用于迁移率拟合。
 - `*_observations.csv`：均值和中心化协方差。
 
-有限时间扩散由协方差斜率的一半得到，使用轨迹间 jackknife 给出标准误；迁移率张量 `mu[cm²/(V s)]=D[m²/s]*1e4/(kB[eV/K]*T)`，只用于这里的零场 Einstein 协议。没有把三维 trace/3 当作所有低维材料的标量迁移率。保留原始有限窗估计，不把负的噪声特征值静默截为零。
+有限时间扩散由中心化位移协方差斜率的一半得到，轨迹间 jackknife 给出标准误。方向速率模型从网络稳态起步，迁移率取稳态漂移对外电场的零场导数，结果见 `carriers.<通道>.mobility.tensor_cm2_Vs`。该张量来自主方程，轨迹抽样误差属于扩散估计。对称平衡模型另有 Einstein 迁移率。
 
-小图另给可逆 CTMC corrector 的渐近参考，支持非均匀 Boltzmann 平衡、自镜像及多个平行通道；超过 exact-max-sites 或参考矩阵病态时明确跳过。参考误差、KMC 统计误差和材料模型误差是不同问题。周期回路平移秩为 0 的封闭簇长期 D=0；其短时间非零 MSD／拟合斜率是有界运动，不能解释为材料迁移率。
+位点数在 exact-max-sites 以内时另输出渐近扩散参照。该上限不限制方向模型的弱场迁移率。周期回路平移秩为 0 时长时扩散和迁移率为零，短时拟合保存在 `estimate.finite_window_fit`。
 
 `--resume` 校验输入和实现指纹以及所有输出文件哈希，复用相同的已结束 completed/partial 结果。它不延长已算轨迹、不恢复中断轨迹；改变 duration、轨迹数或实现后使用新输出目录。partial 表示需要检查或增加采样，退出码 2，不代表获得了收敛材料迁移率。

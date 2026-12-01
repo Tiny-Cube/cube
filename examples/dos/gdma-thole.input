@@ -1,0 +1,17 @@
+$dos
+do = 1
+mode = gdma-thole
+input = geometry.h5            # 同种分子组成的周期盒，原子顺序与 FCHK 一致
+frames = 0,1000,2000           # 按 HDF5 中的 MD 帧号取样
+neutral-fchk = neutral.fchk
+cation-fchk = cation.fchk
+anion-fchk = anion.fchk
+cpu-cores = 8                  # 整个任务可用的逻辑 CPU 总数
+threads = 4                    # 每个气相 SCF 的线程上限
+gdma-workers = 3               # 三个参考态可并发
+gpu-count = 1                  # 有多张卡时可提高；0 时将 qc-engine 改为 pyscf
+qc-engine = gpu-pyscf
+inner-radius = 30              # 可极化区的半径，Å
+outer-radius = 50              # 永久多极矩环境的半径，Å
+output = dos-results
+$end

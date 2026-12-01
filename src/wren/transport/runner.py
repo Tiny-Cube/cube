@@ -1,6 +1,7 @@
 """KMC task dispatcher, source audit, independent snapshots and reusable artifacts."""
 import csv
 import hashlib
+from itertools import chain
 import json
 from pathlib import Path
 import platform
@@ -24,20 +25,23 @@ def read_source(path,sources,json_data=True):
 
 def run_network(data,settings,directory,sources,*,resume=False):
     import numpy as np
-    from . import network,simulation,assembly
+    from . import network,simulation,assembly,xtp_rates,response
     from wren import core,rates
-    from .network import build_rates,exact_diffusion,validate_network
+    from .network import prepare_rates,exact_diffusion,validate_network
     from .simulation import simulate,analyze
     validate_network(data,settings['carriers'])
     directory=Path(directory);output=directory/'result.json'
     artifact_names=['network.json','result.json']+[carrier+suffix for carrier in settings['carriers']
-        for suffix in ('_rates.json','.kmc','_samples.npz','_traces.json','_observations.csv')]
+        for suffix in ('_rates.json','_xtp_rates.csv','.kmc','_samples.npz','_traces.json','_observations.csv')]
     if any(str((directory/name).resolve()) in sources for name in artifact_names):
         raise ValueError('KMC output artifacts must not overwrite a source file; choose another output directory')
     request={'algorithm':'cube-static-single-carrier-1','settings':{k:v for k,v in settings.items() if k!='output'},
              'network':data,'sources':sources,'numpy_version':np.__version__,'python_version':platform.python_version(),
-             'implementation_sha256':{Path(m.__file__).name:sha256(m.__file__) for m in (network,simulation,assembly,core,rates)},
+             'implementation_sha256':{Path(m.__file__).name:sha256(m.__file__) for m in (network,simulation,assembly,core,rates,xtp_rates,response)},
              'runner_sha256':sha256(__file__)}
+    if any(isinstance(p['reorganization_ev'][c], dict) for p in data['pairs'] for c in settings['carriers']):
+        from importlib.metadata import version
+        request['scipy_version'] = version('scipy')
     sampler = 'wren.Engine + outgoing edges + independent SHA256-seeded random.Random streams'
     backend = settings.get('backend', 'python')
     if backend not in ('python', 'gpu'):
@@ -61,7 +65,8 @@ def run_network(data,settings,directory,sources,*,resume=False):
         raise ValueError('untracked/partial KMC artifacts already exist; choose another output directory')
     directory.mkdir(parents=True,exist_ok=True)
     # Validate all rates/connectivity before writing scientific output.
-    prepared={carrier:build_rates(data,carrier,settings['temperature']) for carrier in settings['carriers']}
+    prepared={carrier:prepare_rates(data, carrier, settings['temperature'], settings['exact-max-sites'])
+              for carrier in settings['carriers']}
     record={'schema':'cube-charge-transport-1','status':'running','fingerprint':key,
             'scope':'static_snapshot_zero_field_independent_single_carrier_Marcus',
             'input':request,'carriers':{},'limitations':['no exclusion or carrier-carrier interactions',
@@ -69,21 +74,42 @@ def run_network(data,settings,directory,sources,*,resume=False):
     _write_result(output,record);artifacts=[];started=time.perf_counter()
     try:
         _write_result(directory/'network.json',data);artifacts.append('network.json')
-        for carrier,(ids,edges,rows,pi,rank) in prepared.items():
+        for carrier,(ids,edges,rows,pi,rank,mobility,reference) in prepared.items():
+            directional = mobility is not None
             name=f'{carrier}_rates.json';_write_result(directory/name,rows);artifacts.append(name)
+            comparison = {'status': 'unavailable', 'reason': 'no_site_four_point_terms'}
+            provenance = data.get('provenance')
+            terms = provenance.get('site_four_point_relaxation_ev') if isinstance(provenance, dict) else None
+            if terms is not None and rows:
+                name = f'{carrier}_xtp_rates.csv'
+                directions = xtp_rates.comparison_rows(terms, carrier, rows, settings['temperature'])
+                first = next(directions)
+                invalid = 0
+                with (directory/name).open('w', newline='') as stream:
+                    writer = csv.DictWriter(stream, fieldnames=first.keys())
+                    writer.writeheader()
+                    for direction in chain((first,), directions):
+                        writer.writerow(direction)
+                        invalid += direction['xtp_rate_s_1'] is None
+                artifacts.append(name)
+                comparison = {'status': 'written', 'file': name, 'directed_channels': len(rows),
+                              'invalid_directions': invalid, 'xtp_revision': xtp_rates.XTP_REVISION,
+                              'used_for_trajectories': directional}
             name=f'{carrier}.kmc'
             with (directory/name).open('w') as stream:
                 stream.write(f'KMC1 graph\n{len(ids)} {len(edges)} 0\n')
                 for e in edges:stream.write(f'{e.source} {e.target} {e.rate:.17g} '+' '.join(f'{v:.17g}' for v in e.displacement)+'\n')
             artifacts.append(name)
-            reference=exact_diffusion(len(ids),edges,pi,settings['exact-max-sites'])
-            if reference['status']=='completed':
+            if reference is None:
+                reference=exact_diffusion(len(ids),edges,pi,settings['exact-max-sites'])
+            if not directional and reference['status']=='completed':
                 reference['einstein_mobility_tensor_cm2_Vs']=(np.array(reference['diffusion_tensor_m2_s'])*1e4/rates.KB/settings['temperature']).tolist()
             grid,positions,traces,counts,capped=simulate(len(ids),edges,pi,settings,carrier)
             name=f'{carrier}_samples.npz';np.savez_compressed(directory/name,time_s=grid,displacement_m=positions);artifacts.append(name)
             name=f'{carrier}_traces.json';_write_result(directory/name,traces);artifacts.append(name)
             estimate=({'status':'partial','reason':'event_cap_reached','capped_trajectories':capped}
-                      if capped else analyze(grid,positions,settings['temperature'],settings['fit-start'],settings['relative-tolerance'],rank))
+                      if capped else analyze(grid,positions,settings['temperature'],settings['fit-start'],settings['relative-tolerance'],rank,
+                                             einstein=not directional))
             if 'covariance_m2' in estimate:
                 name=f'{carrier}_observations.csv'
                 with (directory/name).open('w',newline='') as f:
@@ -94,10 +120,15 @@ def run_network(data,settings,directory,sources,*,resume=False):
             record['carriers'][carrier]={'status':estimate['status'],'site_ids':ids,'directed_channels':len(edges),
                 'zero_coupling_channels':sum(r['zero_coupling'] for r in rows),'underflow_channels':sum(r['underflow'] for r in rows),
                 'periodic_transport_rank':rank,'exact_reference':reference,'estimate':estimate,
+                'xtp_rate_comparison':comparison,
                 'trajectories':settings['trajectories'],'duration_s':settings['duration'],
                 'total_events':sum(counts),'events_per_trajectory':counts,
                 'sampler':sampler,
-                'initial_distribution':'zero-field Boltzmann equilibrium over the connected network'}
+                'initial_distribution':('zero-field stationary distribution of directional rates' if directional
+                                        else 'zero-field Boltzmann equilibrium over the connected network'),
+                'stationary_probabilities':pi.tolist()}
+            if directional:
+                record['carriers'][carrier]['mobility'] = mobility
             _write_result(output,record)
         record.update(status='completed' if all(v['status']=='completed' for v in record['carriers'].values()) else 'partial',
                       elapsed_seconds=time.perf_counter()-started,reused=False,
@@ -113,7 +144,9 @@ def run_task(settings,preparation_report,extracted,*,resume=False):
     from .assembly import assemble
     jobs=[]
     if 'input' in settings:
+        from .network import select_archived_model
         sources={};data=read_source(settings['input'],sources)
+        select_archived_model(data, settings['carriers'], settings.get('pair-reorganization-model'))
         jobs.append(('network',data,sources))
     else:
         from wren.workflow.runner import _dataset_sources

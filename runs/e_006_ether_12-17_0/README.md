@@ -62,7 +62,7 @@ uv run ukmc runs/e_006_ether_12-17_0/hole.kmc 10000 42
 
 ```bash
 uv run --with numpy --with matplotlib python scripts/run_molecular_kmc.py \
-  --source /path/to/input_directory \
+  --source /path/to/input_directory --uniform-site-benchmark \
   --output runs/recomputed --trajectories 256 --time-ns 10
 ```
 

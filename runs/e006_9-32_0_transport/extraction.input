@@ -1,0 +1,13 @@
+$get_dimers_monomers
+do = 1
+tpr = "md/e_006_9-32_0.tpr"
+gro = "md/e_006_9-32_0.gro"
+xtc = "md/e_006_9-32_0.xtc"
+fragment-file = data/core.txt
+frame = -1
+dimers_cutoff = 5
+monomers-qmmm-cutoff = 6
+dimers-qmmm-cutoff = 6
+format = hdf5
+output = data/geometry.h5
+$end

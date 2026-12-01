@@ -11,7 +11,7 @@ import tomllib
 
 from .config import SCFConfig
 
-CHECKPOINT_METHODS = ('dipro', 'esid', 'orbital_gmh')
+CHECKPOINT_METHODS = ('dipro', 'esid', 'orbital_gmh', 'pod2')
 
 
 def _table(value, name, allowed):
@@ -106,10 +106,8 @@ def load_control(filename):
     if type(data.get('schema_version')) is not int or data['schema_version'] != 1:
         raise ValueError('schema_version = 1 is required')
     inputs = _table(data.get('input'), 'input', ('fragment_a', 'fragment_b', 'dimer'))
-    if set(inputs) != {'fragment_a', 'fragment_b', 'dimer'}:
-        raise ValueError('[input] requires fragment_a, fragment_b and dimer checkpoint paths')
     checkpoints = {k: _path(v, path.parent, f'input.{k}') for k, v in inputs.items()}
-    if len(set(checkpoints.values())) != 3:
+    if len(set(checkpoints.values())) != len(checkpoints):
         raise ValueError('A, B and dimer must refer to three distinct checkpoint files')
     for name, source in checkpoints.items():
         if not source.is_file():
@@ -121,6 +119,12 @@ def load_control(filename):
     config = SCFConfig(**{k: v for k, v in calculation.items() if k in names})
     config.validate()
     methods = _selection(calculation.get('methods', ['dipro']), 'calculation.methods', CHECKPOINT_METHODS)
+    pod_only = tuple(methods) == ('pod2',)
+    required = {'dimer'} if pod_only else {'fragment_a', 'fragment_b', 'dimer'}
+    if set(inputs) != required:
+        raise ValueError(f'[input] requires checkpoints: {", ".join(sorted(required))}')
+    if pod_only and 'fragments' not in data:
+        raise ValueError('dimer-only POD2 requires [fragments] with a_atoms and b_atoms')
     carriers = _selection(calculation.get('carriers', ['hole', 'electron']), 'calculation.carriers', ('hole', 'electron'))
     equivalent, converged = (calculation.get(k, False) for k in ('assume_equivalent', 'assume_converged'))
     if type(equivalent) is not bool or type(converged) is not bool:

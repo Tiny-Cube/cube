@@ -64,7 +64,7 @@ def scf_record(mf, backend):
             'spin_square': float(mf.spin_square()[0]) if mf.mol.spin else 0.0}
 
 
-def run_single_point(atoms, settings, prefix, *, resume=False, charge=0, spin=0, embedding=None):
+def run_single_point(atoms, settings, prefix, *, resume=False, charge=0, spin=0, embedding=None, transfer=False):
     from pyscf.scf import chkfile
     prefix = Path(prefix)
     prefix.parent.mkdir(parents=True, exist_ok=True)
@@ -75,6 +75,8 @@ def run_single_point(atoms, settings, prefix, *, resume=False, charge=0, spin=0,
         from . import embedding as embedding_module
         request.update(environment='qmmm', embedding_fingerprint=embedding.fingerprint,
                        embedding_implementation_sha256=file_hash(embedding_module.__file__))
+    if transfer:
+        request['export_transfer'] = True
     key = fingerprint(request)
     checkpoint, status, log = (Path(str(prefix)+extension) for extension in ('.chk', '.status.json', '.log'))
     if status.exists():
@@ -103,7 +105,7 @@ def run_single_point(atoms, settings, prefix, *, resume=False, charge=0, spin=0,
             lj_energy, _ = embedding.classical(atoms)
             details.update(electronic_energy_hartree=float(mf.e_tot), qm_mm_vdw_energy_hartree=lj_energy,
                            energy_hartree=float(mf.e_tot)+lj_energy, qm_mm_vdw_included=embedding.vdw is not None)
-        if charge == 0 and spin == 0 and embedding is None:
+        if charge == 0 and spin == 0 and (embedding is None or transfer):
             save_transfer_checkpoint(mf, checkpoint)
         else:
             chkfile.dump_scf(mf.mol, str(checkpoint), float(mf.e_tot), host(mf.mo_energy), host(mf.mo_coeff), host(mf.mo_occ))
@@ -144,6 +146,8 @@ def translated_checkpoint(source, target_atoms, destination):
     metadata = chkfile.load(str(source), 'cube_transfer')
     if mol.charge != 0 or mol.spin != 0 or not metadata or not metadata.get('converged'):
         raise ValueError('rebase requires a successful neutral closed-shell cube vacuum checkpoint')
+    if 'point_charges_bohr_e' in metadata:
+        raise ValueError('an embedded checkpoint must retain the common MM coordinate frame')
     symbols = [a[0] for a in target_atoms]
     if symbols != [mol.atom_symbol(i) for i in range(mol.natm)]:
         raise ValueError('rebased checkpoint element/order mismatch')

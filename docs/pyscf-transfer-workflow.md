@@ -86,6 +86,8 @@ b = [9]
 
 ## 3. 独立运行后处理
 
+对于已提取的 Wren HDF5，设置 `$two-mol` 的 `use-qmmm = true` 可直接使用归档内每对的冻结 MM 点电荷。A、B 和 AB 采用同一 dimer 坐标系和同一外电场，三次 SCF 均使用该段的计算参数。每个 dimer 写出自己的三份检查点。固定几何的 DIPRO 使用电子 Fock 矩阵；经典 LJ 项不进入耦合矩阵。多卡按 dimer 分配任务，单对内三个 SCF 顺序执行。
+
 ```bash
 # 只检查路径和设置，不读取矩阵，不运行量化或探测 GPU
 uv run --locked python scripts/calculate_transfer.py examples/quantum/transfer.toml --check
@@ -112,13 +114,13 @@ mf.kernel()
 save_transfer_checkpoint(mf, "A.chk")
 ```
 
-这同样适用于 GPU4PySCF 的 `mf`。函数会保存完整轨道、收敛标记和独立 Fock 矩阵；不收敛则拒绝导出。当前模板不接受 QM/MM 或隐式溶剂对象，标准原生 checkpoint 也无法让后处理自动确认原始环境模型。
+函数会保存完整轨道、收敛标记和独立 Fock 矩阵。真空计算也支持 GPU4PySCF。使用 CPU PySCF 的有限固定点电荷嵌入时，还会保存环境位点及电荷。导出要求 SCF 已收敛，隐式溶剂模型不在支持范围内。
 
 普通 `.out/.log` 一般缺少完整轨道矩阵，不能代替 `.chk`。原生 PySCF 可通过 `mf.chkfile="A.chk"` 保存标准检查点，但[标准字段](https://pyscf.org/_modules/pyscf/scf/chkfile.html)不含收敛标记。对这种已有文件，须先确认其 SCF 日志收敛，再在控制文件中明确写 `assume_converged=true`。程序会记录 `user_assumed_from_external_log`，不会把这个假设当成独立验证；显式未收敛标记不能被该选项绕过。标准 checkpoint 未保存 functional 等信息时，结果会标明模型一致性无法从文件元数据确认，用户应保证三份文件使用一致方法。
 
 输出模板保存的 Fock 矩阵直接用于 DIPRO，同时用完整 MO 展开作一致性核对。对仅有标准字段的原生 checkpoint，从完整、S 正交的 dimer MO 恢复 `F = S C diag(epsilon) C.T S`，再执行 DIPRO。截断虚轨道、破坏的 MO、坐标/基组不对应等都会被拒绝。恢复恒等式本身不是独立 SCF 收敛测试，结果明确区分保存 Fock 与恢复特征算符两种来源。
 
-此入口支持 `dipro`、受等价性/子空间检查约束的 `esid` 和单电子 `orbital_gmh`；ESID 还须明确 `assume_equivalent=true`。收敛 AB checkpoint 不能定义 frozen-density Hamiltonian，故此入口拒绝 `frozen_density`。各方法的物理定义见[转移积分理论说明](transfer-integrals.md)。目前不在此流程中隐含 QM/MM、带电开壳层或周期量化。
+此入口支持 `dipro`、受等价性/子空间检查约束的 `esid` 和单电子 `orbital_gmh`；ESID 还须明确 `assume_equivalent=true`。收敛 AB checkpoint 不能定义 frozen-density Hamiltonian，故此入口拒绝 `frozen_density`。各方法的物理定义见[转移积分理论说明](transfer-integrals.md)。分子检查点流程针对中性闭壳层 QM 区，外部点电荷须在量化阶段显式给定。
 
 ## 验证
 
@@ -131,3 +133,18 @@ uv run --locked --extra quantum python scripts/validate_transfer_control.py \
 uv run --locked --extra quantum-cuda13 python scripts/validate_transfer_control.py \
   --output build/transfer-control-gpu-validation --gpu
 ```
+
+## 有净电荷的有限环境
+
+给三个 XYZ 保留同一坐标系，通过同一份四列点电荷文件将外场同时加入 A、B 和 AB。每行格式为 `x y z q`，前三列固定为 Å，电荷单位为 e。环境总电荷可非零，中性闭壳层 QM 区的电荷仍设为零。由标准输出脚本生成的嵌入式检查点保存完整点电荷表和嵌入后的 Fock。后处理会检查三者处于相同的场中，并允许点电荷行重排。
+
+```bash
+d=examples/quantum/charged-environment
+uv run --extra quantum python scripts/run_pyscf.py \
+  "$d/A.xyz" "$d/B.xyz" "$d/AB.xyz" --mm-charges "$d/Na.pc" \
+  --xc b3lyp --basis "6-31g(d)" --auxbasis none --conv-tol 1e-13 \
+  --output-dir build/charged-benzene/qc
+uv run --extra quantum wren-transfer "$d/transfer.toml"
+```
+
+这里的点电荷检查点生成使用 CPU PySCF，`--auxbasis none` 使用常规积分。单靠普通 PySCF 检查点难以追溯外加电荷；需要具备共同环境验证的控制文件流程时，应使用上述导出接口。苯环例子显式指定两个占据前线轨道和两个空前线轨道，结果包含两组完整耦合矩阵及其奇异值。独立脚本还可以用全电子 Na 和总电荷 +1 的复合体对照同一组环上轨道。[算例与数值](../examples/quantum/charged-environment/README.md) · [中文 PDF 教程](tutorials/benzene-na-transfer-zh.pdf)

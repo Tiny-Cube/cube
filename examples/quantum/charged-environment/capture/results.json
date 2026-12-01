@@ -1,0 +1,609 @@
+{
+  "geometry": "Shared A.xyz + B.xyz + one explicit Na at Na.pc; frozen in vacuum.",
+  "fragment_order": [
+    "benzene_A",
+    "benzene_B",
+    "Na"
+  ],
+  "energy_sign": "energy_above_Na_eV = E(state)-E(Na). Delta E of capture is its negative.",
+  "models": {
+    "valence_root_0": {
+      "pyscf": "2.15.0",
+      "model": "DF block-localized UHF",
+      "pi_branch": 0,
+      "basis": "6-31+g(d)",
+      "auxbasis": "def2-universal-jkfit",
+      "electrons": 95,
+      "cation_reference_Ha": -623.0914389368243,
+      "states": {
+        "A": {
+          "energy_Ha": -623.1167327638036,
+          "cycles": 116,
+          "orbital_residual_Ha": 7.333318893382179e-07,
+          "S2": 0.8132266620850217,
+          "pi_star_trial_weight_A_B": [
+            0.601289427487649,
+            5.8214303019264854e-05
+          ],
+          "Becke_spin_A_B_Na": [
+            0.919523030920172,
+            0.019326751465122957,
+            0.06115068537008213
+          ],
+          "Becke_added_electrons_A_B_Na": [
+            0.855248427414382,
+            0.05083916600711649,
+            0.09391280845233635
+          ],
+          "energy_above_Na_eV": 3.7162008478318103,
+          "above_94e_plus_free_electron_eV": -0.6882800955741171
+        },
+        "B": {
+          "energy_Ha": -623.0715788400344,
+          "cycles": 42,
+          "orbital_residual_Ha": 7.643195789747148e-07,
+          "S2": 0.8185221031521479,
+          "pi_star_trial_weight_A_B": [
+            0.00013010871495819942,
+            0.6411797243139647
+          ],
+          "Becke_spin_A_B_Na": [
+            0.035678772919990956,
+            0.9641395897011494,
+            0.00018111075981519143
+          ],
+          "Becke_added_electrons_A_B_Na": [
+            0.05321498597875639,
+            0.9285520666150849,
+            0.018231829685776652
+          ],
+          "energy_above_Na_eV": 4.944901697834489,
+          "above_94e_plus_free_electron_eV": 0.5404207646324902
+        },
+        "Na": {
+          "energy_Ha": -623.2533006271642,
+          "cycles": 21,
+          "orbital_residual_Ha": 6.829954617266175e-07,
+          "S2": 0.7500906320005356,
+          "pi_star_trial_weight_A_B": [
+            4.409927820083622e-07,
+            1.180122570809936e-08
+          ],
+          "Becke_spin_A_B_Na": [
+            0.029574797837737275,
+            0.00022653841424915929,
+            0.9701976705260297
+          ],
+          "Becke_added_electrons_A_B_Na": [
+            0.04481283031788333,
+            0.015131801885570902,
+            0.9400553247833987
+          ],
+          "energy_above_Na_eV": 0.0,
+          "above_94e_plus_free_electron_eV": -4.40448097426767
+        },
+        "free": {
+          "energy_Ha": -623.2549376882155,
+          "S2": 0.7501356729192992,
+          "pi_star_trial_weight_A_B": [
+            8.803786751689625e-06,
+            7.446931715596058e-07
+          ],
+          "Becke_spin_A_B_Na": [
+            0.028956201552695945,
+            0.0002711944418106087,
+            0.9707716128049865
+          ],
+          "Becke_added_electrons_A_B_Na": [
+            0.0429482355307276,
+            0.015346554792341597,
+            0.9417046489594276
+          ],
+          "energy_above_Na_eV": -0.044546700204400935,
+          "above_94e_plus_free_electron_eV": -4.449027674842015
+        }
+      },
+      "couplings": {
+        "A-Na": {
+          "overlap": -0.03016112407670655,
+          "H12_Ha": 18.797966781719527,
+          "abs_J_meV": 54.640383787993855
+        },
+        "B-Na": {
+          "overlap": -0.001337930278265842,
+          "H12_Ha": 0.8340772428064082,
+          "abs_J_meV": 8.961988306975734
+        }
+      }
+    },
+    "valence_root_1": {
+      "pyscf": "2.15.0",
+      "model": "DF block-localized UHF",
+      "pi_branch": 1,
+      "basis": "6-31+g(d)",
+      "auxbasis": "def2-universal-jkfit",
+      "electrons": 95,
+      "cation_reference_Ha": -623.0914389368243,
+      "states": {
+        "A": {
+          "energy_Ha": -623.1168876506647,
+          "cycles": 96,
+          "orbital_residual_Ha": 6.242035367753918e-07,
+          "S2": 0.8067248777665128,
+          "pi_star_trial_weight_A_B": [
+            0.5697336573057317,
+            3.687361030723933e-05
+          ],
+          "Becke_spin_A_B_Na": [
+            0.8986561243652277,
+            0.019350461660016725,
+            0.08199360285636446
+          ],
+          "Becke_added_electrons_A_B_Na": [
+            0.8423157237727972,
+            0.049632745629617545,
+            0.10805253477731486
+          ],
+          "energy_above_Na_eV": 3.711986161665467,
+          "above_94e_plus_free_electron_eV": -0.6924947817754622
+        },
+        "B": {
+          "energy_Ha": -623.0715113240126,
+          "cycles": 64,
+          "orbital_residual_Ha": 7.722616203117982e-07,
+          "S2": 0.7891926119171231,
+          "pi_star_trial_weight_A_B": [
+            0.00010246598222574834,
+            0.6202033574594381
+          ],
+          "Becke_spin_A_B_Na": [
+            0.04106532553082281,
+            0.9589214689470211,
+            1.2071199592917838e-05
+          ],
+          "Becke_added_electrons_A_B_Na": [
+            0.056711567943004415,
+            0.9255171045158297,
+            0.017770304736314614
+          ],
+          "energy_above_Na_eV": 4.946738902365474,
+          "above_94e_plus_free_electron_eV": 0.5422579691787327
+        },
+        "Na": {
+          "energy_Ha": -623.2533006271642,
+          "cycles": 21,
+          "orbital_residual_Ha": 6.829954617266175e-07,
+          "S2": 0.7500906320005356,
+          "pi_star_trial_weight_A_B": [
+            4.409927820083622e-07,
+            1.180122570809936e-08
+          ],
+          "Becke_spin_A_B_Na": [
+            0.029574797837737275,
+            0.00022653841424915929,
+            0.9701976705260297
+          ],
+          "Becke_added_electrons_A_B_Na": [
+            0.04481283031788333,
+            0.015131801885570902,
+            0.9400553247833987
+          ],
+          "energy_above_Na_eV": 0.0,
+          "above_94e_plus_free_electron_eV": -4.40448097426767
+        },
+        "free": {
+          "energy_Ha": -623.2549376882155,
+          "S2": 0.7501356729192992,
+          "pi_star_trial_weight_A_B": [
+            8.803786751689625e-06,
+            7.446931715596058e-07
+          ],
+          "Becke_spin_A_B_Na": [
+            0.028956201552695945,
+            0.0002711944418106087,
+            0.9707716128049865
+          ],
+          "Becke_added_electrons_A_B_Na": [
+            0.0429482355307276,
+            0.015346554792341597,
+            0.9417046489594276
+          ],
+          "energy_above_Na_eV": -0.044546700204400935,
+          "above_94e_plus_free_electron_eV": -4.449027674842015
+        }
+      },
+      "couplings": {
+        "A-Na": {
+          "overlap": 0.031235326093601953,
+          "H12_Ha": -19.46752287750155,
+          "abs_J_meV": 58.10525420446521
+        },
+        "B-Na": {
+          "overlap": -0.0012082845973681842,
+          "H12_Ha": 0.7533212636356967,
+          "abs_J_meV": 9.897525803580798
+        }
+      }
+    },
+    "compact_UHF": {
+      "pyscf": "2.15.0",
+      "model": "DF block-localized UHF",
+      "basis": "6-31g(d)",
+      "auxbasis": "def2-universal-jkfit",
+      "electrons": 95,
+      "cation_reference_Ha": -623.0773538125213,
+      "states": {
+        "A": {
+          "energy_Ha": -623.0717646574278,
+          "cycles": 53,
+          "orbital_residual_Ha": 6.907280361498347e-07,
+          "S2": 0.837656679052813,
+          "pi_star_trial_weight_A_B": [
+            0.771615825047459,
+            2.66835378568799e-06
+          ],
+          "Becke_spin_A_B_Na": [
+            0.9898050882341084,
+            0.004836273048122223,
+            0.005359285718404911
+          ],
+          "Becke_added_electrons_A_B_Na": [
+            1.00630829685883,
+            0.018188018047658367,
+            -0.02449596544676739
+          ],
+          "energy_above_Na_eV": 4.507799540091059,
+          "above_94e_plus_free_electron_eV": 0.15208865803800206
+        },
+        "B": {
+          "energy_Ha": -623.0245959489532,
+          "cycles": 37,
+          "orbital_residual_Ha": 7.657021040621825e-07,
+          "S2": 0.8398972100880897,
+          "pi_star_trial_weight_A_B": [
+            2.8125516882117024e-06,
+            0.7741195583209997
+          ],
+          "Becke_spin_A_B_Na": [
+            0.005159622740401438,
+            0.9948274869084802,
+            1.3273031870636723e-05
+          ],
+          "Becke_added_electrons_A_B_Na": [
+            0.040735573618424024,
+            0.9933952228154711,
+            -0.034130531837259205
+          ],
+          "energy_above_Na_eV": 5.791325474458269,
+          "above_94e_plus_free_electron_eV": 1.4356146030644434
+        },
+        "Na": {
+          "energy_Ha": -623.2374232364057,
+          "cycles": 21,
+          "orbital_residual_Ha": 5.813355624731398e-07,
+          "S2": 0.7500498599619547,
+          "pi_star_trial_weight_A_B": [
+            4.386753703170152e-07,
+            3.054072351252153e-09
+          ],
+          "Becke_spin_A_B_Na": [
+            0.028999402119278917,
+            6.320206832396927e-05,
+            0.9709374655541732
+          ],
+          "Becke_added_electrons_A_B_Na": [
+            0.059853973898297996,
+            0.007636009139986112,
+            0.932510265277297
+          ],
+          "energy_above_Na_eV": 0.0,
+          "above_94e_plus_free_electron_eV": -4.3557109194887484
+        },
+        "free": {
+          "energy_Ha": -623.241731893793,
+          "S2": 0.7501348495064661,
+          "pi_star_trial_weight_A_B": [
+            7.713376854937825e-06,
+            6.36536086225661e-07
+          ],
+          "Becke_spin_A_B_Na": [
+            0.02946724327769709,
+            0.00015634669426510108,
+            0.9703764740683068
+          ],
+          "Becke_added_electrons_A_B_Na": [
+            0.04538364049387881,
+            0.005901931813137737,
+            0.9487145396626289
+          ],
+          "energy_above_Na_eV": -0.11724453939524693,
+          "above_94e_plus_free_electron_eV": -4.47295545985767
+        }
+      },
+      "couplings": {
+        "A-Na": {
+          "overlap": 0.0027600282713521667,
+          "H12_Ha": -1.7206129416988847,
+          "abs_J_meV": 18.739127197319807
+        },
+        "B-Na": {
+          "overlap": 0.0003186304179410089,
+          "H12_Ha": -0.1986953008444128,
+          "abs_J_meV": 3.994817615361911
+        }
+      }
+    },
+    "diffuse_untracked": {
+      "pyscf": "2.15.0",
+      "model": "DF block-localized UHF",
+      "pi_branch": null,
+      "basis": "6-31+g(d)",
+      "auxbasis": "def2-universal-jkfit",
+      "electrons": 95,
+      "cation_reference_Ha": -623.0914389368243,
+      "states": {
+        "A": {
+          "energy_Ha": -623.146241655262,
+          "cycles": 2,
+          "orbital_residual_Ha": 5.002222493305508e-07,
+          "S2": 0.7514474712255463,
+          "pi_star_trial_weight_A_B": [
+            0.001963795121223493,
+            1.2164935503933414e-07
+          ],
+          "Becke_spin_A_B_Na": [
+            0.4229163882375796,
+            0.003815848199522198,
+            0.5732732185885785
+          ],
+          "Becke_added_electrons_A_B_Na": [
+            0.4341369122432034,
+            0.028728113746164498,
+            0.5371409881458667
+          ],
+          "energy_above_Na_eV": 3.0835080837305604,
+          "above_94e_plus_free_electron_eV": -1.491257938738362
+        },
+        "B": {
+          "energy_Ha": -623.0805727103159,
+          "cycles": 33,
+          "orbital_residual_Ha": 5.941224174993431e-07,
+          "S2": 1.5381689730525494,
+          "pi_star_trial_weight_A_B": [
+            0.0001625920217511975,
+            0.0014628788816608335
+          ],
+          "Becke_spin_A_B_Na": [
+            0.09553949580646906,
+            0.9040735086214611,
+            0.0004255368387268552
+          ],
+          "Becke_added_electrons_A_B_Na": [
+            0.10178507423778958,
+            0.8972577539943166,
+            0.0009965248247885377
+          ],
+          "energy_above_Na_eV": 4.870451094184547,
+          "above_94e_plus_free_electron_eV": 0.29568508655555825
+        },
+        "Na": {
+          "energy_Ha": -623.2595584882033,
+          "cycles": 18,
+          "orbital_residual_Ha": 1.633521459348808e-07,
+          "S2": 1.6550586320860177,
+          "pi_star_trial_weight_A_B": [
+            4.746067862013967e-05,
+            3.9962824355845826e-07
+          ],
+          "Becke_spin_A_B_Na": [
+            0.02987653545991469,
+            0.00023357115534229297,
+            0.9698891487653152
+          ],
+          "Becke_added_electrons_A_B_Na": [
+            0.04934195749795388,
+            0.015541053094769872,
+            0.9351173778198505
+          ],
+          "energy_above_Na_eV": 0.0,
+          "above_94e_plus_free_electron_eV": -4.574766048076374
+        },
+        "free": {
+          "energy_Ha": -623.2610862001434,
+          "S2": 1.6495650130814,
+          "pi_star_trial_weight_A_B": [
+            8.179672724235588e-05,
+            4.717850314455729e-06
+          ],
+          "Becke_spin_A_B_Na": [
+            0.029310611507493502,
+            0.00028956158375049394,
+            0.9703990637228328
+          ],
+          "Becke_added_electrons_A_B_Na": [
+            0.047572893771767086,
+            0.01579053833294823,
+            0.9366364640644198
+          ],
+          "energy_above_Na_eV": -0.04157115932862775,
+          "above_94e_plus_free_electron_eV": -4.616337207750235
+        }
+      },
+      "couplings": {
+        "A-Na": {
+          "overlap": -0.42143155179483843,
+          "H12_Ha": 262.67535166159706,
+          "abs_J_meV": 1256.8924517945934
+        },
+        "B-Na": {
+          "overlap": -0.012156116083326797,
+          "H12_Ha": 7.576270580786625,
+          "abs_J_meV": 25.662053107588026
+        }
+      },
+      "interpretation": "Diffuse AO and spin-broken controls. The B and Na stationary points have substantial spin contamination. Excluded from the primary doublet energy/coupling comparison."
+    }
+  },
+  "input_sha256": {
+    "A.xyz": "9c00fe433962fbe07a86a35809f2cb0018adb05c6cb10746e4bd164ab6aaf7f6",
+    "B.xyz": "c1497c9b814519eaf3a5eebe88c782c97a13979663dae85f3d1a79accea58055",
+    "Na.pc": "f7aea8b618a8ce065ab6ff5553c165bfd2c059aead47bc2da67b0a8777fbdd72"
+  },
+  "orthogonal_valence_channels": {
+    "basis": "6-31+g(d)",
+    "method": "DF-UHF nonorthogonal CI; separate three-state models for A and B",
+    "A": {
+      "determinant_overlap": [
+        [
+          1.000000000000003,
+          -0.18289058974957495,
+          -0.030161124076705924
+        ],
+        [
+          -0.18289058974957495,
+          1.000000000000004,
+          0.031235326093601804
+        ],
+        [
+          -0.030161124076705924,
+          0.031235326093601804,
+          0.9999999999999971
+        ]
+      ],
+      "determinant_H_Ha": [
+        [
+          -623.1167327637936,
+          113.96608064506832,
+          18.797966781719154
+        ],
+        [
+          113.96608064506832,
+          -623.116887650673,
+          -19.467522877501455
+        ],
+        [
+          18.797966781719154,
+          -19.467522877501455,
+          -623.2533006271531
+        ]
+      ],
+      "NOCI_ring_above_Na_eV": [
+        3.627713720277756,
+        3.841906250489184
+      ],
+      "NOCI_abs_J_meV": [
+        71.58792154461884,
+        2.0927382610332748
+      ],
+      "pairwise_original_abs_J_meV": [
+        54.640383797089505,
+        58.105254205723206
+      ]
+    },
+    "B": {
+      "determinant_overlap": [
+        [
+          1.0000000000000024,
+          -0.003138029305377726,
+          -0.001337930278265858
+        ],
+        [
+          -0.003138029305377726,
+          1.0000000000000018,
+          -0.0012082845973681803
+        ],
+        [
+          -0.001337930278265858,
+          -0.0012082845973681803,
+          0.9999999999999971
+        ]
+      ],
+      "determinant_H_Ha": [
+        [
+          -623.0715788400265,
+          1.9552753162034033,
+          0.8340772428064189
+        ],
+        [
+          1.9552753162034033,
+          -623.0715113240093,
+          0.7533212636356951
+        ],
+        [
+          0.8340772428064189,
+          0.7533212636356951,
+          -623.2533006271531
+        ]
+      ],
+      "NOCI_ring_above_Na_eV": [
+        4.94396817756141,
+        4.947670490481032
+      ],
+      "NOCI_abs_J_meV": [
+        2.789989559584289,
+        13.080208298014078
+      ],
+      "pairwise_original_abs_J_meV": [
+        8.961988307344303,
+        9.89752580384061
+      ]
+    }
+  },
+  "self_consistent_B3LYP_localized_check": {
+    "method": "Separately self-consistent block-localized UKS B3LYP, same geometry, grid level 3",
+    "basis": "6-31g(d)",
+    "electrons": 95,
+    "states": {
+      "A": {
+        "energy_Ha": -626.6054432315261,
+        "S2": 0.7605627852705084,
+        "independent_orbital_residual_Ha": 3.3103985718624385e-07,
+        "energy_above_Na_eV": 4.255692635566211,
+        "Becke_spin_A_B_Na": [
+          0.9882729812801987,
+          0.005349635113017428,
+          0.006377738948662585
+        ]
+      },
+      "B": {
+        "energy_Ha": -626.5581711185034,
+        "S2": 0.7612057663338945,
+        "independent_orbital_residual_Ha": 4.035673804546336e-07,
+        "energy_above_Na_eV": 5.542032351007971,
+        "Becke_spin_A_B_Na": [
+          0.005755464166699303,
+          0.994245738856586,
+          -9.999696132478727e-07
+        ]
+      },
+      "Na": {
+        "energy_Ha": -626.76183705257,
+        "S2": 0.7500126455289973,
+        "independent_orbital_residual_Ha": 4.994224488963361e-07,
+        "energy_above_Na_eV": 0.0,
+        "Becke_spin_A_B_Na": [
+          0.03514171938425702,
+          3.879753170455805e-05,
+          0.9648195270790699
+        ]
+      }
+    }
+  },
+  "B3LYP_single_points_on_UHF_valence_density": {
+    "method": "B3LYP single-point on block-localized UHF density (no orbital reoptimization)",
+    "basis": "6-31+g(d)",
+    "energy_Ha": {
+      "A": -626.6081843354357,
+      "B": -626.5619437375315,
+      "Na": -626.7323343136511
+    },
+    "capture_delta_E_eV": {
+      "A": -3.3782929815945977,
+      "B": -4.6365637409618214
+    }
+  },
+  "primary_models": [
+    "valence_root_0",
+    "valence_root_1"
+  ]
+}

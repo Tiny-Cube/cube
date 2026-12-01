@@ -1,5 +1,7 @@
 # 从 MD 或 PySCF 计算 DOS
 
+从预先优化的三态、GDMA 多极矩和可极化环境计算固态 EA/IE，或复用 Rocky 的环境能量，见[极化环境位点 DOS](site-energy-dos.md)。已有位点能时，可用 `site-energies` 和晶胞归档直接求电子体积 DOS 与填充电容，`temperature` 默认 300 K。
+
 ## 选择你要计算的 DOS
 
 | `mode` | 输入 | 当前实现 |
@@ -11,6 +13,33 @@
 
 单体轨道分布用于观察构象、化学环境模型下的能级变化；当前单体模式使用真空独立分子，
 不包含静电/极化环境或分子间轨道混合。完整材料 DOS 应根据问题采用周期或经过验证的有效 Hamiltonian。
+
+## 复用单体和电荷态检查点
+
+`$one-mol` 与 `$dos` 在同一控制文件中执行时，DOS 自动查找单体步骤生成的检查点。单独运行时也会查找输入帧旁的 `qc/one-mol/` 以及控制目录中的 `cube-results/qc/one-mol/`。单体使用自定义输出目录，或需要其他任务的阳离子、阴离子结果时，添加 `checkpoint-dirs`。每个目录可以包含多帧；Wren 逐个匹配几何与电子态。
+
+```ini
+$dos
+do = 1
+mode = vertical-dscf
+input = ./mol/step20/geometry.h5
+checkpoint-dirs = results/one-mol,previous/dos
+qc-engine = gpu-pyscf
+method = b3lyp
+basis-set = 6-31G(d,p)
+auxbasis = def2-universal-jkfit
+grid-level = 3
+conv-tol = 1e-10
+max-cycle = 100
+output = results/vertical-dos
+$end
+```
+
+保留每一对同前缀的 `.chk` 和 `.status.json`。两者可以一起移动。Wren 核对原子种类和顺序、坐标、总电荷、自旋、真空环境、方法、基组、辅助基组、积分网格、收敛阈值和 SCF 最大迭代数，并验证已收敛记录和检查点 SHA-256。线程数、CPU/GPU、显存或主机内存设置可与原计算不同。普通裸 PySCF 检查点缺少核对全部条件的元数据。独立 DOS 的 `conv-tol` 默认值与单体模块不同，使用同一组显式参数可避免重复计算。
+
+`monomer-orbitals` 每个几何只需中性态。`vertical-dscf` 对每个几何分别匹配中性、阳离子和阴离子。有中性和阳离子时只执行阴离子 SCF。`gdma-thole` 的气相参考态也按各自 FCHK 的几何和电荷匹配，GDMA 多极矩与位点极化仍按该模式计算。
+
+第一次导入外部结果直接运行 `wren input`。相同控制的分子 DOS 作业中断后用 `wren input --resume`，完整的分子和电荷态会继续使用。改变分子选择或谱设置时，使用新的 `output` 并将旧目录列入 `checkpoint-dirs`。同一文件系统优先硬链接检查点，跨文件系统复制；DOS 目录保留可单独使用的检查点和状态记录。`result.json` 中 `scf_checkpoints.computed` 与 `scf_checkpoints.reused` 是生成这份谱时计算和复用的次数。
 
 ## 独立分子例子
 

@@ -49,6 +49,7 @@ def _environment_cutoff(settings, data, record):
 
 def run_quantum_reorganization(settings, data, records, atoms_of, *, resume=False):
     from .reorganization_csv import write_reorganization_csv, UNITS
+    from .minimum_modes import MinimumNeedsReview
     directory = Path(settings.get('output', data['root']/'reorganization'))
     frame = fixed_environment = pair_parameters = None
     if settings['environment'] == 'qmmm':
@@ -95,7 +96,13 @@ def run_quantum_reorganization(settings, data, records, atoms_of, *, resume=Fals
         identity = record['id']
         print(f'wren: {settings["environment"]} four-point reorganization {identity}', flush=True)
         kwargs = {} if adapter == 'tda' else {'embedding': environment}
-        result = calculate(atoms, settings, directory/identity, resume=resume, **states, **kwargs)
+        try:
+            result = calculate(atoms, settings, directory/identity, resume=resume, **states, **kwargs)
+        except MinimumNeedsReview as exc:
+            report['status'] = 'partial'
+            report.setdefault('needs_review', {})[identity] = {
+                'output': str(directory/identity/'reorganization.json'), 'reason': str(exc)}
+            continue
         item = {'output': str(directory/identity/'reorganization.json'), 'reused': result['reused']}
         if adapter:
             item['relaxation_ev'] = result['relaxation_ev']
@@ -105,6 +112,9 @@ def run_quantum_reorganization(settings, data, records, atoms_of, *, resume=Fals
             report['csv'] = write_reorganization_csv(csv_results, directory, settings['carriers'])
             report['csv_units'] = UNITS
         outputs[identity] = item
+    if report.get('needs_review') and not adapter:
+        report['csv'] = write_reorganization_csv(csv_results, directory, settings['carriers'])
+        report['csv_units'] = UNITS
     if not records:
         raise ValueError('no monomers selected for reorganization energy')
     return report

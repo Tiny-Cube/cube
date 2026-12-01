@@ -73,6 +73,53 @@ class FrozenMM:
             raise RuntimeError('frozen MM coordinates/charges changed or embedding was lost')
 
 
+def archived_dimer_field(archive, frame_row, pair_row, atoms):
+    return _archived_field(archive, frame_row, pair_row, atoms, 'dimer')
+
+
+def archived_monomer_field(archive, frame_row, molecule_id, atoms):
+    return _archived_field(archive, frame_row, int(molecule_id), atoms, 'monomer')
+
+
+def _archived_field(archive, frame_row, selection, atoms, kind):
+    """Apply the same periodic images and origin to the archived QM and MM regions."""
+    import h5py
+    with h5py.File(archive, 'r') as h:
+        table = h[f'neighbors/{kind}']
+        first, last = table['frame_ptr'][frame_row:frame_row+2]
+        ids = h['topology/molecule_id'][:]
+        offsets = h['topology/molecule_offset'][:]
+        slices = {int(i): slice(a,b) for i,a,b in zip(ids,offsets[:-1],offsets[1:],strict=True)}
+        xyz = h['geometry/positions'][frame_row].astype(float)
+        charges = h['topology/charge_e'][:]
+        cell = h['frames/cell'][frame_row]
+        if kind == 'dimer':
+            row = selection
+            if not first <= row < last:
+                raise ValueError('dimer MM row does not belong to the selected frame')
+            a,b = table['qm_mol_id'][row]
+            qm = np.concatenate((xyz[slices[a]], xyz[slices[b]] + table['qm_b_image'][row] @ cell))
+            provenance = {'pair_row':int(row)}
+        else:
+            matches = np.flatnonzero(table['qm_mol_id'][first:last] == selection)
+            if len(matches) != 1:
+                raise ValueError('monomer MM selection is missing or ambiguous in this frame')
+            row = first + matches[0]
+            qm = xyz[slices[selection]]
+            provenance = {'molecule_id':int(selection)}
+        origin = qm.mean(axis=0)
+        if not np.allclose(qm-origin, [p for _,p in atoms], rtol=0, atol=1e-7):
+            raise ValueError(f'QM {kind} and archived MM field use different coordinate frames')
+        start, end = table['mm_ptr'][row:row+2]
+        if start == end:
+            raise ValueError(f'selected {kind} has no archived MM neighbors')
+        neighbors = table['mm_mol_id'][start:end]
+        positions = [xyz[slices[m]] + image @ cell - origin for m,image in
+                     zip(neighbors, table['mm_image'][start:end], strict=True)]
+        return FrozenMM(np.concatenate(positions), np.concatenate([charges[slices[m]] for m in neighbors]),
+                        {'frame':int(h['frames/id'][frame_row]), **provenance})
+
+
 def read_charges(filename):
     """Four whitespace columns x y z q; Angstrom/e; optional # comments."""
     path = Path(filename)

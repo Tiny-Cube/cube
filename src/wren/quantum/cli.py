@@ -25,14 +25,15 @@ def _write_result(path, result):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('control', nargs='?', type=Path, help='TOML control referencing three existing PySCF checkpoints')
+    parser.add_argument('control', nargs='?', type=Path, help='TOML control referencing PySCF checkpoints (AB alone for POD2)')
     parser.add_argument('--check', action='store_true', help='validate control paths/settings only; do not read matrices or run SCF')
     parser.add_argument('--fragment-a', type=Path)
     parser.add_argument('--fragment-b', type=Path)
     parser.add_argument('--backend', choices=('cpu', 'gpu'))
     parser.add_argument('--basis')
     parser.add_argument('--xc', help='DFT functional or hf')
-    parser.add_argument('--method', action='append', choices=('dipro', 'frozen_density', 'esid', 'orbital_gmh'))
+    from .config import METHODS
+    parser.add_argument('--method', action='append', choices=METHODS)
     parser.add_argument('--carrier', action='append', choices=('hole', 'electron'))
     parser.add_argument('--assume-equivalent', action='store_true', default=None, help='explicit ESID symmetry assumption, still subject to numerical checks')
     parser.add_argument('--unit', choices=('Angstrom', 'Bohr'))
