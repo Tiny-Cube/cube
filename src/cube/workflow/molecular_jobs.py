@@ -47,6 +47,7 @@ def _pair(item, settings, resume):
             **({"partition_a_atoms": n_a} if pod_only else
                {"a": a["checkpoint_sha256"], "b": b["checkpoint_sha256"]}),
             "dimer": dimer["checkpoint_sha256"],
+            **({"fragment_pair": item["fragment_pair"]} if "fragment_pair" in item else {}),
             "settings": {
                 k: v for k, v in settings.items() if k not in ("gpu-count", "cpu-cores")
             },
@@ -89,12 +90,14 @@ def _pair(item, settings, resume):
             "sha256": item["control_sha256"],
             "dimer": item["id"],
         }
+        if "fragment_pair" in item:
+            provenance["fragment_pair"] = item["fragment_pair"]
         job = TransferControl(
             checkpoints,
             scf_config(settings),
             tuple(settings["transfer-integrals-method"]),
             tuple(settings["carriers"]),
-            settings["assume-equivalent"],
+            settings.get("assume-equivalent", False),
             False,
             None,
             groups,

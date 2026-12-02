@@ -206,11 +206,20 @@ def _run_workflow(control, plan, resume, resource_info=None):
                 settings = dict(original_settings)
                 if source is not None:
                     settings['input'] = str(Path(source))
-                data = _load_dataset(settings, source, control.path.parent)
+                if task == 'two-fragment':
+                    if not isinstance(source, ArchiveFrame):
+                        raise ValueError('$two-fragment needs a fragment HDF5 archive')
+                    data = {'frame': source.frame, 'root': source.path.parent / f'frame{source.frame:04d}'}
+                else:
+                    data = _load_dataset(settings, source, control.path.parent)
                 frame_label = f"frame{data['frame']:04d}" if 'frame' in data else 'dataset'
                 if multi and 'output' in settings:
                     settings['output'] = str(Path(settings['output'])/frame_label)
-                if task in ('one-mol', 'two-mol'):
+                if task == 'two-fragment':
+                    from .fragment_pairs import fragment_points
+                    directory = Path(settings.get('output', data['root'] / 'qc/two-fragment'))
+                    task_result = fragment_points(source, settings, directory, control.path, control.sha256, resume)
+                elif task in ('one-mol', 'two-mol'):
                     from .molecular_jobs import monomer_points, dimer_points
                     if task == 'one-mol':
                         directory = Path(settings.get('output', data['root']/'qc/one-mol'))

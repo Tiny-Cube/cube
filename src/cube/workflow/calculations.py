@@ -14,9 +14,9 @@ EXTRACTION_ALIASES = ('get_dimer', FRAGMENT_EXTRACTION)
 KMC = 'kmc'
 DOS = 'dos'
 SURFACE_DYNAMICS = 'surface-hopping-dynamics'
-QUANTUM_SECTIONS = ('two-mol', 'one-mol', 'reorganization-energy')
+QUANTUM_SECTIONS = ('two-fragment', 'two-mol', 'one-mol', 'reorganization-energy')
 MODULE_SECTIONS = (EXTRACTION, *QUANTUM_SECTIONS, KMC, SURFACE_DYNAMICS, DOS)
-MODULE_ORDER = (EXTRACTION, 'one-mol', 'two-mol', 'reorganization-energy', DOS, KMC, SURFACE_DYNAMICS)
+MODULE_ORDER = (EXTRACTION, 'one-mol', 'two-mol', 'two-fragment', 'reorganization-energy', DOS, KMC, SURFACE_DYNAMICS)
 
 
 @dataclass(frozen=True)

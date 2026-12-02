@@ -24,6 +24,7 @@ ALLOWED = {
                  'monomers-qmmm-cutoff', 'fragments_cutoff', 'dimers-qmmm-cutoff', 'output', 'format', 'lammps-data', 'lammps-dump',
                  'lammps-units', 'lammps-timestep', 'element-map'},
     'one-mol': COMMON | {'molecules', 'xyz', 'gpu-count', 'cpu-cores', 'use-qmmm'},
+    'two-fragment': COMMON | {'fragment-pairs', 'pair-scope', 'cap-bond-angstrom', 'gpu-count', 'cpu-cores', 'transfer-integrals-method', 'carriers'},
     'two-mol': COMMON | {'dimers', 'gpu-count', 'cpu-cores', 'transfer-integrals-method', 'carriers', 'assume-equivalent', 'use-qmmm'},
     'reorganization-energy': COMMON | {'molecules', 'xyz', 're-method', 'environment', 'carriers', 'opt-maxsteps',
                                       'frequency-mode', 'frequency-step-bohr', 'imaginary-step-angstrom', 'imaginary-max-rounds',
@@ -377,7 +378,7 @@ def load_input(filename='input'):
              'max-cycle': _integer(s.get('max-cycle', '100'), 'max-cycle'),
              'max-memory-mb': _integer(s.get('max-memory-mb', '4000'), 'max-memory-mb'),
              'auxbasis': s.get('auxbasis', 'none' if adapter == 'tda' else 'def2-universal-jkfit')}
-        if name in ('one-mol', 'two-mol'):
+        if name in ('one-mol', 'two-mol', 'two-fragment'):
             gpu_count = _integer(s.get('gpu-count', '1' if engine == 'gpu-pyscf' else '0'), 'gpu-count', 0)
             if (engine == 'gpu-pyscf') != (gpu_count > 0):
                 raise ValueError(f'${name}: gpu-pyscf needs gpu-count >= 1; pyscf needs gpu-count = 0')
@@ -401,6 +402,22 @@ def load_input(filename='input'):
                     n[key] = str(resolve_path(s[key], path.parent, key, required_file=True))
             if s.get('electrostatics', 'point-charge').lower() != 'point-charge':
                 raise ValueError('separated QM/MM supports electrostatics=point-charge')
+        if name == 'two-fragment':
+            if 'input' in n:
+                if Path(n['input']).suffix.lower() not in ('.h5', '.hdf5'):
+                    raise ValueError('$two-fragment input requires a v2 fragment HDF5 archive')
+            elif not fragment_mode or EXTRACTION not in normalized:
+                raise ValueError('$two-fragment needs input or $get_dimers_monomers_fragments')
+            if s.get('transfer-integrals-method', 'POD2').lower() != 'pod2':
+                raise ValueError('$two-fragment supports transfer-integrals-method = POD2')
+            n['transfer-integrals-method'] = ['pod2']
+            n['pair-scope'] = s.get('pair-scope', 'all').lower()
+            if n['pair-scope'] not in ('all', 'intra-chain', 'inter-chain'):
+                raise ValueError('pair-scope requires all, intra-chain or inter-chain')
+            if 'cap-bond-angstrom' in s:
+                n['cap-bond-angstrom'] = _positive(s['cap-bond-angstrom'], 'cap-bond-angstrom')
+            if 'fragment-pairs' in s:
+                n['fragment-pairs'] = _csv(s['fragment-pairs'])
         if not (EXTRACTION in normalized or 'input' in n or 'xyz' in n or separated):
             raise ValueError(f'${name} needs ${EXTRACTION}, input = manifest.json, or xyz = ...')
         selection = 'dimers' if name == 'two-mol' else 'molecules'
@@ -417,7 +434,7 @@ def load_input(filename='input'):
                 raise ValueError(f'transfer-integrals-method requires unique methods from {CHECKPOINT_METHODS}')
             n['transfer-integrals-method'] = methods
             n['assume-equivalent'] = _boolean(s.get('assume-equivalent', 'false'), 'assume-equivalent')
-        if name in ('two-mol', 'reorganization-energy') and pair is None:
+        if name in ('two-mol', 'two-fragment', 'reorganization-energy') and pair is None:
             n['carriers'] = [v.lower() for v in _csv(s.get('carriers', 'hole,electron'))]
             if not set(n['carriers']) <= {'hole', 'electron'}:
                 raise ValueError('carriers must select hole and/or electron')

@@ -1,0 +1,4 @@
+$BUTADIENE
+fragment_1 = "1 2"
+fragment_2 = "3 4"
+$end

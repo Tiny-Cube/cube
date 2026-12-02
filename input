@@ -13,6 +13,7 @@ $charge-carrier
 do = 0                         # 载流子主入口。1 按本段开关调度，0 关闭此入口；主模块 do 省略取 0。
 get_dimers_monomers_fragments = 1 # 从 MD 帧提取单体、分子对、片段及环境索引，供后续计算使用。
 one-mol = 1                    # 1 为每个选中单体做单点并保存轨道；同帧的多个 dimer 可复用单体结果。
+two-fragment = 0               # 1 对归档的链内、链间 two_fragment 截取封氢并计算 POD2；输出为片段位点。
 two-mol = 1                    # 1 对选中的 dimer 做单点，使用单体轨道计算空穴或电子转移积分。
 reorganization-energy = 1      # 1 按下方四点法计算重组能；载流子流程用中性态与阳/阴离子态。
 kmc = 1                        # 1 组装跳跃网络并计算迁移率。需同次任务产出的参数或已有参数网络。
@@ -109,6 +110,30 @@ carriers = hole,electron       # hole 选空穴通道（占据前沿轨道），
 # input = ./mol/step20/geometry.h5 # 单独运行时提供含单体和分子对索引的归档或清单，按帧重建 A、B 和 AB 几何。
 # output = results/two-mol     # 省略为各帧目录下的 qc/two-mol；每对写 transfer.json，逐帧汇总 transfer_integrals.csv。
 use-qmmm = false               # true 从 HDF5 读取该分子对的 MM 邻居和电荷。POD2 计算此场中的 AB；DIPRO 的 A/B/AB 共用此场。默认 false 为真空，独立于 one-mol 开关。
+$end
+
+$two-fragment
+# 源码：src/cube/workflow/fragment_pairs.py::fragment_points 读取归档，按拓扑截取封端并写出片段对表；src/cube/quantum/pod2.py::project 计算耦合。
+# do = 1                       # 1 独立运行，0 禁用；省略时由主入口调度。使用中性闭壳层、固定几何、真空封端模型。
+# 按帧先检查所有入选对。发现首个不适用的封端或奇电子情况即停止，报告帧号、片段对和原因。
+# input = ./mol/step20/geometry.h5 # 含 one_fragment、two_fragment、拓扑键及坐标的 v2 HDF5；省略则用本次片段提取。
+pair-scope = all               # all 处理全部入选对，intra-chain 取同分子同镜像，inter-chain 含不同分子及非零镜像。
+# fragment-pairs = f1_f2,f1_f44 # 可按归档片段 ID 挑选，非零镜像如 f1_f44_img_-1_0_0；每个选中帧均须含指定对。
+# cap-bond-angstrom = 1.09     # 可统一指定新建 X–H 键长（Å），默认取 PySCF 的 X、H 共价半径之和。已有氢保留原坐标。
+transfer-integrals-method = POD2 # 每对只做一次 AB 单点，按两个封端片段的原子轨道子空间进行 POD2 投影。
+carriers = electron            # electron 计算电子通道，hole 计算空穴，逗号可同时启用；省略默认两者。
+qc-engine = gpu-pyscf          # gpu-pyscf 用 GPU4PySCF；CPU 使用 pyscf 并把 gpu-count 设为 0。
+method = b3lyp                 # 封端片段对的 DFT 泛函；hf 表示 Hartree–Fock。
+basis-set = 6-31G(d,p)         # 封端模型所有原子（含新增氢）的轨道基组。
+auxbasis = def2-universal-jkfit # 密度拟合辅助基组，供 Coulomb / exchange 积分使用。
+threads = 4                    # 每个片段对量化进程的 CPU 线程数。
+gpu-count = 1                  # 同时分配的 GPU 张数，每张卡独立处理一对，每对使用一张卡。
+# cpu-cores = 4                # 模块总 CPU 核数；必须覆盖 threads × 并行进程数，并受 device_source 约束。
+grid-level = 3                 # DFT 数值积分网格级别，默认 3。
+conv-tol = 1e-10               # SCF 能量收敛阈值，单位 Hartree。
+max-cycle = 100                # 单点 SCF 最大迭代次数。
+max-memory-mb = 24000          # 每个量化工作进程的主机内存预算，单位 MB。
+# output = results/two-fragment # 默认各帧 qc/two-fragment；自定义目录在多帧时按 frameXXXX 分开。
 $end
 
 $reorganization-energy

@@ -79,7 +79,7 @@ def prerequisite_settings(mono, pair):
 
 
 def demand(name, s):
-    if name in ("one-mol", "two-mol"):
+    if name in ("one-mol", "two-mol", "two-fragment"):
         workers = molecular_workers(s)
         cpu = s["threads"] * workers
         if workers < 1 or cpu > s.get("cpu-cores", cpu):

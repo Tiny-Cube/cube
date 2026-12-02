@@ -18,3 +18,7 @@ examples/reorganization/cube-results/
 
 examples/electrochemistry/cube-results/
 examples/electrochemistry/results/
+
+examples/two-fragment/geometry.h5
+examples/two-fragment/results/
+examples/two-fragment/cube-results/

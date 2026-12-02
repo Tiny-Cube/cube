@@ -1,0 +1,14 @@
+$two-fragment
+do = 1
+input = geometry.h5
+pair-scope = all
+fragment-pairs = f1_f2,f1_f3_img_0_0_-1
+transfer-integrals-method = POD2
+carriers = electron
+qc-engine = pyscf
+method = hf
+basis-set = sto-3g
+auxbasis = def2-universal-jkfit
+threads = 1
+output = results
+$end

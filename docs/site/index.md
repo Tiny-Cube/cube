@@ -13,6 +13,7 @@ installation
 workflow
 implementation
 get-dimers-monomers
+two-fragment
 gpu-kmc
 dos-guide
 site-energy-dos

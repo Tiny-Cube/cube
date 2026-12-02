@@ -33,6 +33,10 @@
 
 `workflow/molecular_jobs.py` 调度片段 A、B 的单点，并为每对计算 AB 及转移积分，`quantum/checkpoints.py::calculate_from_checkpoints` 校验原子和 AO 对应，`quantum/transfer.py::_evaluate_transfer` 选择载流子与轨道，`quantum/coupling.py::lowdin` 执行正交化。程序还提供能级劈裂和 GMH 等具有各自适用条件的分析；位点不等价时直接将劈裂除以二会混入位点能差。逐对 JSON 和汇总表供检查或组装网络。`tests/test_quantum_coupling.py` 覆盖二态模型。[GMH](https://doi.org/10.1063/1.474023) · [位点能差与耦合](https://doi.org/10.1021/ja061827h)
 
+## 链内和链间片段对 · `$two-fragment`
+
+`workflow/fragment_pairs.py` 按 v2 归档的原子和键重建 A、B，保留 A–B 共价键并为外部断键封氢。`workflow/molecular_jobs.py` 调度每对的一次 SCF，`quantum/pod2.py` 从收敛的 Fock 和重叠矩阵提取轨道耦合。几何、端基归属和周期镜像均可从结果追溯。[片段定义、实例与输出](two-fragment.md)
+
 ## 两态重组能 · `$reorganization-energy`
 
 对两个电子态 A、B 分别优化几何 $R_A,R_B$。四点计算得到 $E_A(R_A),E_B(R_A),E_B(R_B),E_A(R_B)$，带电态的弛豫为 $E_B(R_A)-E_B(R_B)$，中性态反向形变为 $E_A(R_B)-E_A(R_A)$。在冻结 MM 的嵌入计算中四点使用同一环境；点电荷进入 QM 哈密顿量，启用 TPR 的 LJ 项时，QM 原子还承受相应的 QM–MM 力。只有 QM 几何参与优化。[Marcus 理论](https://doi.org/10.1063/1.1742723) · [PySCF 静电嵌入](https://pyscf.org/user/qmmm.html)
