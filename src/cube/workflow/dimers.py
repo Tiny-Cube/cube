@@ -1,116 +1,23 @@
 """Extract indexed monomer geometries and lists of periodic QM/MM neighbours."""
 from contextlib import contextmanager
 import csv
-import hashlib
-import itertools
 import json
-import math
 import os
 from pathlib import Path
-import re
 import tempfile
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 import numpy as np
 
-
-def file_hash(path):
-    digest = hashlib.sha256()
-    with Path(path).open('rb') as file:
-        for block in iter(lambda: file.read(1024*1024), b''):
-            digest.update(block)
-    return digest.hexdigest()
-
-
-def fingerprint(value):
-    return hashlib.sha256(json.dumps(value, sort_keys=True, allow_nan=False).encode()).hexdigest()
-
-
-def read_core(path):
-    text = ' '.join(line.split('#', 1)[0] for line in Path(path).read_text().splitlines())
-    tokens = re.split(r'[\s,]+', text.strip())
-    if not tokens or any(not re.fullmatch('[1-9][0-9]*', t) for t in tokens):
-        raise ValueError('fragment-file must contain positive one-based local atom numbers')
-    indices = [int(t)-1 for t in tokens]
-    if len(indices) != len(set(indices)):
-        raise ValueError('fragment-file contains duplicate atom numbers')
-    return indices
-
-
-def contact_images(cores, lattice, cutoff, *, include_self=False):
-    """All i<j and integer images with min(core_i, core_j+image@cell)<cutoff.
-
-    If contact is possible, |center_j+image@cell-center_i|<Ri+Rj+cutoff.
-    Multiplying this bound by each reciprocal-vector norm bounds every image
-    integer. Unlike per-atom minimum images, one image moves the WHOLE molecule.
-    """
-    from scipy.spatial.distance import cdist
-    lattice = np.asarray(lattice, dtype=float)
-    if lattice.shape != (3, 3) or not np.isfinite(lattice).all() or np.linalg.det(lattice) <= 1e-8:
-        raise ValueError('a finite, right-handed nondegenerate 3x3 periodic box is required')
-    if not math.isfinite(cutoff) or cutoff <= 0:
-        raise ValueError('cutoff must be positive and finite')
-    cores = [np.asarray(c, dtype=float) for c in cores]
-    if any(c.ndim != 2 or c.shape[1] != 3 or not len(c) or not np.isfinite(c).all() for c in cores):
-        raise ValueError('each core must contain finite 3D coordinates')
-    centers = [c.mean(axis=0) for c in cores]
-    radii = [np.linalg.norm(c-center, axis=1).max() for c, center in zip(cores, centers)]
-    inverse = np.linalg.inv(lattice)
-    reciprocal_norm = np.linalg.norm(inverse, axis=0)
-    pairs = itertools.combinations_with_replacement if include_self else itertools.combinations
-    for i, j in pairs(range(len(cores)), 2):
-        fraction = (centers[j]-centers[i])@inverse
-        bounds = (radii[i]+radii[j]+cutoff)*reciprocal_norm
-        lower = np.ceil(-fraction-bounds-1e-12).astype(int)
-        upper = np.floor(-fraction+bounds+1e-12).astype(int)
-        counts = upper-lower+1
-        if np.any(counts <= 0):
-            continue
-        if math.prod(map(int, counts)) > 100000:
-            raise ValueError('periodic image search exceeds 100000 candidates per pair; inspect box/core/cutoff')
-        for shift in itertools.product(*(range(int(lo), int(hi)+1) for lo, hi in zip(lower, upper))):
-            if i == j and shift <= (0, 0, 0):
-                continue  # Reverse images are supplied by the neighbour list.
-            shift = np.asarray(shift, dtype=int)
-            distance = float(cdist(cores[i], cores[j]+shift@lattice).min())
-            if distance < cutoff:
-                yield i, j, shift, distance
+from cube._files import file_hash, fingerprint, write_result
+from .fragments import read_core, validate_fragments
+from .frame_geometry import selected_frames
+from .neighbors import contact_images, dimer_shell, _mm_shells
 
 
 def xyz_text(elements, coordinates, title):
     return f'{len(elements)}\n{title}; Angstrom\n'+''.join(
         f'{e:2s} {x:.10f} {y:.10f} {z:.10f}\n' for e, (x, y, z) in zip(elements, coordinates))
-
-
-def selected_frames(start, step, count):
-    """-1 selects only the last frame; otherwise sample from start to the end."""
-    if type(start) is not int or start < -1 or type(step) is not int or step <= 0:
-        raise ValueError('frame must be >= -1 and frame_step must be a positive integer')
-    if count <= 0 or start >= count:
-        raise ValueError(f'frame {start} exceeds {count} available frames (zero-based)')
-    return [count-1] if start == -1 else list(range(start, count, step))
-
-
-def _mm_shells(positions, lattice, cutoff):
-    """Both directions of every whole-molecule contact, including self images."""
-    shells = [{} for _ in positions]
-    for i, j, shift, distance in contact_images(positions, lattice, cutoff, include_self=True):
-        if distance < 0.5:
-            raise ValueError('QM atom is within 0.5 Angstrom of an MM site; check QM exclusion/coordinates')
-        shells[i][j, tuple(map(int, shift))] = distance
-        shells[j][i, tuple(map(int, -shift))] = distance
-    return shells
-
-
-def dimer_shell(shells, i, j, shift):
-    """Merge MM images in molecule A's cell, keeping the nearest QM atom distance."""
-    shell = shells[i].copy()
-    for (k, offset), distance in shells[j].items():
-        site = (k, tuple(a+b for a, b in zip(offset, shift)))
-        shell[site] = min(distance, shell.get(site, distance))
-    shell.pop((i, (0, 0, 0)), None)
-    shell.pop((j, shift), None)
-    return shell
 
 
 def _write_members(writer, qm, shell, mol_ids):
@@ -119,15 +26,6 @@ def _write_members(writer, qm, shell, mol_ids):
     members = sorted(shell)
     writer.writerow([qm, '-'.join(str(mol_ids[j]) for j, _ in members)])
     return {k: offset for k, (_, offset) in enumerate(members) if any(offset)}
-
-
-def validate_fragments(molecules, local):
-    if not molecules or max(local) >= min(map(len, molecules)):
-        raise ValueError('fragment-file atom number exceeds a complete molecule')
-    if any(not np.array_equal(m.elements, molecules[0].elements) or not np.array_equal(m.names, molecules[0].names) for m in molecules):
-        raise ValueError('one fragment-file currently requires identical molecules and consistent local atom ordering')
-    if any(abs(float(m.charges.sum())) >= .01 for m in molecules):
-        raise ValueError('this neutral closed-shell extraction requires neutral molecules')
 
 
 def _extract_frame(frame, frame_count, read_frame, labels, atom_ids, settings, provenance, resume):
@@ -301,11 +199,7 @@ def extract_dimers_monomers(settings, *, one_settings=None, two_settings=None, r
         index = {'schema': 'cube-frames-1', 'coordinate_unit': 'Angstrom', 'fingerprint': index_key,
                  'provenance': provenance, 'frame_count': len(frames), 'trajectory_frame_count': count,
                  'frames': entries}
-        with tempfile.NamedTemporaryFile(mode='w', prefix='.frames-', dir=index_path.parent, delete=False) as stream:
-            temporary_index = Path(stream.name)
-            json.dump(index, stream, indent=2, allow_nan=False)
-            stream.write('\n')
-        os.replace(temporary_index, index_path)
+        write_result(index_path, index)
         return index_path
 
 

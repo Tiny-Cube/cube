@@ -16,11 +16,10 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         control = load_input(args.input)
-        plan = control.plan(args.only)
         if args.plan:
+            plan = control.plan(args.only)
             print(json.dumps(plan, indent=2, allow_nan=False))
             return 0
-        control.execution_plan(args.only)
         from .runner import run_workflow
         return run_workflow(control, only=args.only, resume=args.resume)
     except (ImportError, ValueError, RuntimeError, OSError, KeyError, TypeError) as exc:

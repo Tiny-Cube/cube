@@ -1,26 +1,10 @@
 """Command-line entry point for reproducible fragment-coupling calculations."""
 import argparse
 import json
-import os
 from pathlib import Path
 import sys
-import tempfile
 
-
-def _write_result(path, result):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(mode='w', dir=path.parent, prefix=path.name+'.', delete=False) as file:
-        temporary = Path(file.name)
-        try:
-            json.dump(result, file, indent=2, allow_nan=False)
-            file.write('\n')
-        except BaseException:
-            temporary.unlink(missing_ok=True)
-            raise
-    try:
-        os.replace(temporary, path)
-    finally:
-        temporary.unlink(missing_ok=True)
+from cube._files import write_result as _write_result
 
 
 def main(argv=None):

@@ -7,6 +7,7 @@ import re
 import sys
 from zipfile import BadZipFile, ZipFile
 
+from cube._files import file_hash
 from cube.quantum.geometry import parse_xyz
 
 
@@ -17,6 +18,15 @@ class ArchiveFrame:
 
     def __fspath__(self):
         return str(self.path)
+
+
+def selected_frames(start, step, count):
+    """-1 selects only the last frame; otherwise sample from start to the end."""
+    if type(start) is not int or start < -1 or type(step) is not int or step <= 0:
+        raise ValueError('frame must be >= -1 and frame_step must be a positive integer')
+    if count <= 0 or start >= count:
+        raise ValueError(f'frame {start} exceeds {count} available frames (zero-based)')
+    return [count-1] if start == -1 else list(range(start, count, step))
 
 
 def is_archive(path):
@@ -49,7 +59,6 @@ def load_frame(path, data=None, *, frame=None):
     if data['schema'] == 'cube-dimers-1':
         return data
     import numpy as np
-    from .dimers import file_hash
     archive_path = path.parent/'monomers.zip'
     if file_hash(archive_path) != data['output_sha256']['monomers.zip']:
         raise ValueError(f'monomer archive changed since extraction: {archive_path}')

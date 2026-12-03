@@ -3,7 +3,6 @@
 import argparse
 import json
 from pathlib import Path
-import sys
 from dataclasses import replace
 
 import numpy as np

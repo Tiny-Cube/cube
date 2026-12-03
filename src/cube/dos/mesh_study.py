@@ -4,7 +4,7 @@ from pathlib import Path
 
 import numpy as np
 
-from cube.quantum.cli import _write_result
+from cube._files import write_result
 from .core import broaden
 
 
@@ -61,7 +61,7 @@ def run_study(settings, meshes, *, resume=False):
             row['dos_total_variation'] = shape_change(previous, frame, settings['sigma'])
         rows.append(row)
         previous = frame
-    _write_result(output, {'schema': 'wren-periodic-mesh-study-1', 'sigma_ev': settings['sigma'],
+    write_result(output, {'schema': 'wren-periodic-mesh-study-1', 'sigma_ev': settings['sigma'],
                            'energy_reference': 'same_cell_unshifted', 'meshes': rows})
     return {'status': 'completed', 'scope': 'single_periodic_cell_mesh_study', 'frame_count': 1,
             'mesh_count': len(rows), 'output': str(output), 'reused': reused}

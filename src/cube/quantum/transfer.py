@@ -21,7 +21,7 @@ import numpy as np
 
 from .coupling import ApplicabilityError, energy_splitting, gmh, host, lowdin
 from .config import METHODS, SCFConfig  # retain the existing transfer.py public imports
-from .geometry import normalize_fragment as _atoms, read_xyz
+from .geometry import normalize_fragment as _atoms, read_xyz as read_xyz
 
 
 def _versions():
@@ -64,14 +64,12 @@ def calculate_transfer(fragment_a, fragment_b, *, config=None, methods=('dipro',
             raise ValueError('each explicit selection needs both A and B orbital indices')
     a, b = _atoms(fragment_a), _atoms(fragment_b)
     from pyscf import gto, lib
-    from pyscf.data.nist import HARTREE2EV
     lib.num_threads(config.threads)
     xp = np
     device = None
     gpu_runtime = None
     if config.backend == 'gpu':
         import cupy as xp
-        import gpu4pyscf  # registers PySCF to_gpu conversions; no fallback on failure
         device = xp.cuda.runtime.getDeviceProperties(xp.cuda.runtime.getDevice())['name']
         device = device.decode() if isinstance(device, bytes) else str(device)
         from gpu4pyscf.lib import cutensor
@@ -205,7 +203,7 @@ def _evaluate_transfer(mfa, mfb, mfd, operators, s, *, config, methods, carriers
         projected, effective, orthogonalizer = {}, {}, None
         for name, operator in operators.items():
             h = c.T @ operator @ c
-            eff, orthogonalizer, eigenvalues = lowdin(h, overlap)
+            eff, orthogonalizer, _ = lowdin(h, overlap)
             projected[name], effective[name] = h, eff
         results = {}
         for method in legacy_methods:

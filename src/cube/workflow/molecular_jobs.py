@@ -11,7 +11,7 @@ import sys
 import tempfile
 import time
 
-from cube.quantum.cli import _write_result
+from cube._files import file_hash, fingerprint, write_result
 from .resources import molecular_workers, prerequisite_settings, THREAD_VARS
 from .control import scf_config
 from .frame_geometry import pair_geometry
@@ -20,7 +20,6 @@ from .frame_geometry import pair_geometry
 def _pair(item, settings, resume):
     from cube.quantum.checkpoints import calculate_from_checkpoints
     from cube.quantum.control import TransferControl
-    from .dimers import fingerprint, file_hash
     from .scf import translated_checkpoint, run_single_point
 
     started = time.monotonic()
@@ -106,7 +105,7 @@ def _pair(item, settings, resume):
         )
         result = calculate_from_checkpoints(job, canonicalize_embedded=embedded)
         result["workflow_fingerprint"] = task_key
-        _write_result(output, result)
+        write_result(output, result)
     outcome = {
         "status": result["status"],
         "output": str(output.resolve()),
@@ -209,7 +208,6 @@ def _run_batch(kind, items, settings, resume):
 
 
 def monomer_points(records, settings, directory, cache, resume, data=None):
-    from .dimers import fingerprint
     from .runner import _atoms
 
     keys = {}
@@ -360,7 +358,7 @@ def main():
             if device is not None:
                 record["worker_gpu"] = device
             results.append(entry)
-        _write_result(destination, results)
+        write_result(destination, results)
     except Exception as exc:
         destination.write_text(f"{type(exc).__name__}: {exc}")
         return 1

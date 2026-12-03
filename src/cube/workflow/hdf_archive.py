@@ -9,8 +9,10 @@ import tempfile
 import h5py
 import numpy as np
 
-from .dimers import (contact_images, dimer_shell, fingerprint, read_core, selected_frames,
-                     validate_fragments, _mm_shells)
+from cube._files import fingerprint
+from .fragments import read_core, validate_fragments
+from .frame_geometry import selected_frames
+from .neighbors import contact_images, dimer_shell, _mm_shells
 
 SCHEMA = 'wren-geometry/1'
 FRAGMENT_SCHEMA = 'wren-geometry/2'
@@ -128,7 +130,6 @@ def _fragment_tables(h, layout, ids, cutoff, dimer_mm):
 
 
 def _fragment_frame(h, layout, ids, positions, lattice, cutoff):
-    from .dimers import contact_images
     one, two = h['neighbors/one_fragment'], h['neighbors/two_fragment']
     fragments = layout.fragments
     _append(one['fragment_id'], range(1,len(fragments)+1))

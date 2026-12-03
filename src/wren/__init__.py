@@ -5,7 +5,7 @@ from importlib.util import find_spec, spec_from_loader
 import sys
 
 from cube import *
-from cube import __all__
+from cube import __all__ as __all__
 
 
 class _CubeAlias(MetaPathFinder, Loader):

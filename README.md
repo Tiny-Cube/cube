@@ -20,6 +20,16 @@ Cube 提供四语言通用 KMC、MD 帧提取、CPU/GPU 转移积分、冻结 MM
 
 [旧版本在线手册](https://wren-manual-tiny-cube.leguan12138.chatgpt.site) · [手册源码](docs/site/index.md) · [DOS 理论](docs/site/dos-theory.md) · [DOS 使用](docs/site/dos-guide.md) · [软件调研与证据](docs/research/README.md) · [输运理论契约](docs/research/transport-theory.md) · [cube 架构与实施路线](docs/plans/2026-11-05-cube-carrier-transport-design.md)
 
+## 源码目录
+
+| 路径 | 职责 |
+|---|---|
+| `src/cube/workflow/` | 解析 `input`、调度模块和读取 MD 帧。`dimers.py` 是提取入口，`neighbors.py` 负责周期邻居，`hdf_archive.py` 负责 HDF5 读写。 |
+| `src/cube/quantum/`、`dos/`、`transport/`、`surface_hopping/` | 分别实现电子耦合、态密度与电容、载流子输运和表面跳跃。 |
+| `src/cube/` | 通用 Python KMC 内核、速率和模型。共享的结果写入与文件校验位于 `_files.py`。 |
+| `src/wren/` | 旧版 Python 导入和命令入口的兼容层。 |
+| `cpp/`、`rust/`、`fortran/` | 三种原生 KMC 实现，由根目录的 CMake 统一构建。 |
+
 ## cube input 统一入口
 
 仓库根目录的 [input](input) 是统一维护的完整模板，每项参数均有中文注释。复制到算例目录后填写本体系的输入路径。模板预设每隔 20 帧提取一次，主入口的开关控制后续量化和动力学任务。

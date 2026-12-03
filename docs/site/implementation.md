@@ -19,7 +19,7 @@
 
 `$get_dimers_monomers_fragments` 读取 GROMACS 或 LAMMPS 拓扑和选中帧，为每个分子绑定拓扑类型及片段内从 1 开始的原子号。`$get_dimers_monomers` 为分子级入口；`$get_dimer` 是历史别名。若晶胞矩阵以行存储，镜像 $n$ 中的原子坐标为 $r_j+nH$。对候选镜像分别求原子对的最短距离并以严格小于 cutoff 入选。dimer 的原子集合是每个分子所有已定义 core 片段的并集；单体及 dimer 的 MM 壳使用完整分子原子。片段对独立筛选并保留同分子标志。所选阈值是用户几何定义。[GROMACS 周期边界与镜像](https://manual.gromacs.org/current/reference-manual/algorithms/periodic-boundary-conditions.html) · [MDAnalysis](https://doi.org/10.1002/jcc.21787)
 
-从 `workflow/dimers.py::contact_images`、`dimer_shell` 到 `workflow/fragments.py::bind_types` 和 `workflow/hdf_archive.py` 可追踪从几何筛选到 HDF5 索引的过程。跨边界二聚体的身份含分子号和镜像，读取时只平移指定的伙伴。验证用 `tests/test_typed_fragments.py`、`tests/test_hdf_archive.py`。帧选择、文件树和 Python API 见[完整提取手册](get-dimers-monomers.md)。
+从 `workflow/neighbors.py::contact_images`、`dimer_shell` 到 `workflow/fragments.py::bind_types` 和 `workflow/hdf_archive.py` 可追踪从几何筛选到 HDF5 索引的过程。跨边界二聚体的身份含分子号和镜像，读取时只平移指定的伙伴。验证用 `tests/test_typed_fragments.py`、`tests/test_hdf_archive.py`。帧选择、文件树和 Python API 见[完整提取手册](get-dimers-monomers.md)。
 
 ## 单体电子结构 · `$one-mol`
 

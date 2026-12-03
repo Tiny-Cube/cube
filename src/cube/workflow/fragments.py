@@ -4,7 +4,6 @@ from pathlib import Path
 import re
 
 
-
 @dataclass
 class MoleculeType:
     name: str
@@ -26,6 +25,28 @@ class FragmentLayout:
     molecule_types: list[str]
     cores: list[list[int]]
     fragments: list[Fragment]
+
+
+def read_core(path):
+    text = ' '.join(line.split('#', 1)[0] for line in Path(path).read_text().splitlines())
+    tokens = re.split(r'[\s,]+', text.strip())
+    if not tokens or any(not re.fullmatch('[1-9][0-9]*', t) for t in tokens):
+        raise ValueError('fragment-file must contain positive one-based local atom numbers')
+    indices = [int(t)-1 for t in tokens]
+    if len(indices) != len(set(indices)):
+        raise ValueError('fragment-file contains duplicate atom numbers')
+    return indices
+
+
+def validate_fragments(molecules, local):
+    import numpy as np
+
+    if not molecules or max(local) >= min(map(len, molecules)):
+        raise ValueError('fragment-file atom number exceeds a complete molecule')
+    if any(not np.array_equal(m.elements, molecules[0].elements) or not np.array_equal(m.names, molecules[0].names) for m in molecules):
+        raise ValueError('one fragment-file currently requires identical molecules and consistent local atom ordering')
+    if any(abs(float(m.charges.sum())) >= .01 for m in molecules):
+        raise ValueError('this neutral closed-shell extraction requires neutral molecules')
 
 
 def _ids(value):

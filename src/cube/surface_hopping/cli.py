@@ -13,12 +13,12 @@ def main(argv=None):
     parser.add_argument('--resume', action='store_true')
     args = parser.parse_args(argv)
     try:
-        config, directory, provenance, fingerprint = load_control(args.control, args.output)
         if args.check:
+            _, directory, provenance, fingerprint = load_control(args.control, args.output)
             print(json.dumps({'output': str(directory), 'provenance': provenance, 'fingerprint': fingerprint}, indent=2))
             return 0
         from .runner import run_control
-        result = run_control(args.control, output=directory, resume=args.resume)
+        result = run_control(args.control, output=args.output, resume=args.resume)
         print(f'cube: {result["status"]}; FSSH result: {result["output"]}')
         return 0 if result['status'] == 'completed' else 2
     except (ImportError, ValueError, RuntimeError, OSError, KeyError, TypeError) as exc:

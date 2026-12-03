@@ -8,8 +8,8 @@ from tempfile import TemporaryDirectory
 import h5py
 import numpy as np
 
-from cube.quantum.cli import _write_result
-from .dimers import fingerprint, xyz_text
+from cube._files import fingerprint, write_result
+from .dimers import xyz_text
 from .hdf_archive import read_fragment_frame
 from .molecular_jobs import _run_batch
 
@@ -223,7 +223,7 @@ def fragment_points(source, settings, directory, control_path, control_sha256, r
         elif any(directory.iterdir()):
             raise ValueError('choose an empty two-fragment output directory')
         else:
-            _write_result(manifest, request)
+            write_result(manifest, request)
         with TemporaryDirectory(dir=directory) as tmp:
             geometry = Path(tmp) / 'capped.xyz'
             for item in items:

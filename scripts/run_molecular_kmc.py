@@ -7,7 +7,6 @@ Run with the system Python or another environment providing these analysis deps.
 from __future__ import annotations
 import argparse
 import csv
-import hashlib
 import json
 import math
 import os
@@ -22,7 +21,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
 import numpy as np
 from cube import Edge, Engine, Graph, marcus
-from cube.rates import KB, HBAR
+from cube._files import file_hash
+from cube.rates import KB
 
 MASSES = {'H': 1.008, 'C': 12.011, 'N': 14.007, 'O': 15.999, 'S': 32.06}
 
@@ -42,10 +42,6 @@ def write_csv(path, header, data):
         writer = csv.writer(f)
         writer.writerow(header)
         writer.writerows(data)
-
-
-def sha(path):
-    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
 def load_geometry(source):
@@ -109,7 +105,7 @@ def prepare(source, output, temperature, *, uniform_site_benchmark=False):
     check(abs(expected_h-lambdas['hole']) < 1e-8 and abs(expected_e-lambdas['electron']) < 1e-8, 'lambda unit/formula mismatch')
     checked = []
     seen = set()
-    files = {name: sha(source/name) for name in [
+    files = {name: file_hash(source/name) for name in [
         'transfer_integrals.csv', 'momap/transfer_integrals.csv', 'anneal_a_fix.gro', 'core.txt', 'e_006.csv']}
     coupling_count = 0
     for row in table:
@@ -126,11 +122,11 @@ def prepare(source, output, temperature, *, uniform_site_benchmark=False):
             path = source/f'momap/{name}_{channel}.inf'
             fields = path.read_text().split()
             check(len(fields) == 2 and fields[1] == 'meV' and float(fields[0]) == value, f'MOMAP result mismatch: {path}')
-            files[path.relative_to(source).as_posix()] = sha(path)
+            files[path.relative_to(source).as_posix()] = file_hash(path)
             coupling_count += 1
         path = source/f'mol/frame2000/{name}.gjf'
         labels, xyz = gjf_coordinates(path)
-        files[path.relative_to(source).as_posix()] = sha(path)
+        files[path.relative_to(source).as_posix()] = file_hash(path)
         n_i, n_j = len(positions[i]), len(positions[j])
         check(len(xyz) == n_i+n_j and labels == elements[i]+elements[j], 'GJF molecule/atom mapping mismatch')
         # Check every atom up to independent molecular translations, not just COM distance.

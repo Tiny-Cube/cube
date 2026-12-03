@@ -12,7 +12,6 @@ import random
 import re
 import statistics
 import subprocess
-import sys
 import time
 
 ROOT = Path(__file__).resolve().parents[1]

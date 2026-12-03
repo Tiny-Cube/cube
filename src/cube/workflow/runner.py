@@ -3,11 +3,10 @@ import json
 from pathlib import Path
 import re
 
-from cube.quantum.cli import _write_result
+from cube._files import file_hash, write_result
 from cube.quantum.geometry import normalize_atoms, read_xyz
 from .frame_geometry import ArchiveFrame, is_archive, load_frame
-from .control import needs_extraction
-from .calculations import CALCULATIONS, KMC, DOS, SURFACE_DYNAMICS, QUANTUM_SECTIONS
+from .calculations import CALCULATIONS, KMC, DOS, SURFACE_DYNAMICS
 
 
 def _atoms(record):
@@ -69,7 +68,6 @@ def _dataset_sources(settings, extracted):
     index = json.loads(source.read_text())
     if index.get('schema') != 'cube-frames-1':
         return [source]
-    from .dimers import file_hash
     entries = index.get('frames', [])
     if not entries or index.get('frame_count') != len(entries):
         raise ValueError('empty or inconsistent frame collection')
@@ -118,29 +116,26 @@ def _run_workflow(control, plan, resume, resource_info=None):
     monomer_cache = {}
 
     try:
-        if extraction in sections and (extraction in tasks or any(needs_extraction(sections[t]) for t in tasks if t in QUANTUM_SECTIONS)):
+        if extraction in tasks:
             from .dimers import extract_dimers_monomers
             print('cube: extracting complete molecules/dimers', flush=True)
             extracted = extract_dimers_monomers(sections[extraction], resume=resume)
             summary_path = extracted.parent/'workflow.json'
+            task_report = {'status': 'completed', 'manifest': str(extracted)}
             if is_archive(extracted):
                 from .hdf_archive import archive_schema, frame_summary
                 frames = frame_summary(extracted)
-                manifest = {'schema':archive_schema(extracted),'frames':frames,'frame_count':len(frames)}
-            else:
-                manifest = json.loads(extracted.read_text())
-            if is_archive(extracted) or manifest['schema'] == 'cube-frames-1':
-                report['tasks'][extraction] = {'status': 'completed', 'manifest': str(extracted),
-                    'frame_count': manifest['frame_count'], 'frames': manifest['frames']}
-            else:
-                report['tasks'][extraction] = {'status': 'completed', 'manifest': str(extracted),
-                    'frame': manifest['frame'], 'molecule_count': manifest['molecule_count'], 'dimer_count': manifest['dimer_count']}
-            if is_archive(extracted):
-                task_report = report['tasks'][extraction]
-                task_report.update(archive=str(extracted), schema=manifest['schema'])
+                task_report.update(archive=str(extracted), schema=archive_schema(extracted),
+                                   frame_count=len(frames), frames=frames)
                 if len(frames) == 1:
                     task_report.update(frames[0])
-            _write_result(summary_path, report)
+            else:
+                manifest = json.loads(extracted.read_text())
+                fields = ('frame_count', 'frames') if manifest['schema'] == 'cube-frames-1' else (
+                    'frame', 'molecule_count', 'dimer_count')
+                task_report.update({name: manifest[name] for name in fields})
+            report['tasks'][extraction] = task_report
+            write_result(summary_path, report)
         for task in tasks:
             if task == extraction:
                 continue
@@ -150,7 +145,7 @@ def _run_workflow(control, plan, resume, resource_info=None):
                 if summary_path is None:
                     summary_path = control.path.parent/'cube-results/workflow.json'
                 report['tasks'][task] = analyze_existing(original_settings, resume=resume)
-                _write_result(summary_path, report)
+                write_result(summary_path, report)
                 continue
             if task == DOS:
                 from cube.dos.runner import run as run_dos
@@ -174,7 +169,7 @@ def _run_workflow(control, plan, resume, resource_info=None):
                                         'scope': result['scope'], 'count': result.get('voltage_count', result.get('frame_count')), 'reused': result['reused']}
                 if 'scf_checkpoints' in result:
                     report['tasks'][task]['scf_checkpoints'] = result['scf_checkpoints']
-                _write_result(summary_path, report)
+                write_result(summary_path, report)
                 continue
             if task == SURFACE_DYNAMICS:
                 from cube.surface_hopping.runner import run_control
@@ -183,19 +178,19 @@ def _run_workflow(control, plan, resume, resource_info=None):
                 result = run_control(original_settings['input'], output=original_settings['output'], resume=resume)
                 report['tasks'][task] = {'status': result['status'], 'output': result['output'],
                                         'scope': result['scope'], 'reused': result['reused']}
-                _write_result(summary_path, report)
+                write_result(summary_path, report)
                 continue
             if (task == KMC and not {'input', 'reorganization'}.intersection(original_settings)
                     and report['tasks'].get('reorganization-energy', {}).get('status') == 'partial'):
                 report['tasks'][task] = {'status': 'partial', 'reason': 'incomplete_reorganization'}
-                _write_result(summary_path, report)
+                write_result(summary_path, report)
                 continue
             if task == KMC:
                 from cube.transport.runner import run_task
                 if summary_path is None:
                     summary_path=control.path.parent/'cube-results/workflow.json'
                 report['tasks'][task]=run_task(original_settings,report,extracted,resume=resume)
-                _write_result(summary_path,report)
+                write_result(summary_path,report)
                 continue
             sources = _dataset_sources(original_settings, extracted)
             multi = len(sources) > 1
@@ -242,7 +237,7 @@ def _run_workflow(control, plan, resume, resource_info=None):
                     'status': ('running' if len(results) < len(sources) else
                                'completed' if all(r['status'] == 'completed' for r in results.values()) else 'partial'),
                     'frame_count': len(results), 'count': sum(r['count'] for r in results.values()), 'frames': results})
-                _write_result(summary_path, report)
+                write_result(summary_path, report)
         if summary_path is None:
             summary_path = control.path.parent/'cube-results/workflow.json'
         complete = all(t['status'] == 'completed' for t in report['tasks'].values())
@@ -256,7 +251,7 @@ def _run_workflow(control, plan, resume, resource_info=None):
                 result = {'status': 'prepared', 'reason': 'solver_not_implemented', 'modules': modules}
             else:
                 report['calculations'][name] = {'status': 'running', 'modules': modules}
-                _write_result(summary_path, report)
+                write_result(summary_path, report)
                 result = CALCULATIONS[name].solver(control, report, resume=resume)
                 if not isinstance(result, dict) or result.get('status') not in ('completed', 'partial', 'prepared'):
                     raise ValueError(f'${name} solver must return status=completed, partial or prepared')
@@ -264,7 +259,7 @@ def _run_workflow(control, plan, resume, resource_info=None):
         statuses = [report['calculations'][name]['status'] for name in plan['calculation_tasks']]
         report['status'] = ('partial' if not complete or 'partial' in statuses else
                             'prepared' if 'prepared' in statuses else 'completed')
-        _write_result(summary_path, report)
+        write_result(summary_path, report)
         print(f'cube: {report["status"]}; report: {summary_path}', flush=True)
         return 0 if report['status'] == 'completed' else 2
     except Exception as exc:
@@ -273,5 +268,5 @@ def _run_workflow(control, plan, resume, resource_info=None):
                 if calculation['status'] in ('preparing', 'running'):
                     calculation.update(status='failed', error={'type': type(exc).__name__, 'message': str(exc)})
             report.update(status='failed', error={'type': type(exc).__name__, 'message': str(exc)})
-            _write_result(summary_path, report)
+            write_result(summary_path, report)
         raise
